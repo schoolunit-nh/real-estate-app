@@ -1,4 +1,4 @@
-# JajaRent — Nigeri-n Real Estate Platform
+# JajaRent — Nigeri-n Real Estate Platforms
 
 A modern, architectural Nigerian real estate marketplace and multi-role management platform built with **React 19 + TypeScript + Tailwind CSS v4** and **FastAPI + SQLModel**.
 
