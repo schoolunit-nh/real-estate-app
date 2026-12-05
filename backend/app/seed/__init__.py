@@ -29,10 +29,12 @@ __all__ = [
 
 
 def seed_data(session: Session) -> Dict[str, Any]:
-    """Idempotently populate locations, users, anchor data, 200 catalog listings, reviews, and recommendation fixtures."""
+    """Idempotently populate locations, amenities, users, anchor data, 200 catalog listings, reviews, and recommendation fixtures."""
+    from ..services.amenity_catalog import seed_amenities_if_needed
     from ..services.nigeria_dataset import seed_locations_if_needed
 
     loc_added = seed_locations_if_needed(session)
+    amenities_added = seed_amenities_if_needed(session, commit=False)
     now = datetime.utcnow()
     pw_hash = get_demo_password_hash()
 
@@ -70,6 +72,7 @@ def seed_data(session: Session) -> Dict[str, Any]:
 
     return {
         "locations_added": loc_added,
+        "amenities_added": amenities_added,
         "users_added": users_added,
         "galleries_backfilled": galleries_backfilled,
         "anchor": anchor_counts,

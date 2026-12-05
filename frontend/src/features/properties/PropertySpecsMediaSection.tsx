@@ -25,10 +25,24 @@ export function PropertySpecsMediaSection({ form, onUpdate }: PropertySpecsMedia
     [catalog.furnishing_options],
   );
 
-  const amenityOptions = useMemo<ComboboxOption[]>(
-    () => catalog.amenities.map((a) => ({ value: a, label: a, icon: getAmenityIcon(a) })),
-    [catalog.amenities],
-  );
+  const amenityOptions = useMemo<ComboboxOption[]>(() => {
+    if (catalog.amenity_items?.length) {
+      const selected = new Set(form.amenities);
+      return catalog.amenity_items
+        .filter((item) => item.is_active || selected.has(item.name))
+        .map((item) => ({
+          value: item.name,
+          label: item.name,
+          group: item.category,
+          icon: getAmenityIcon(item.name, item.icon),
+        }));
+    }
+    return catalog.amenities.map((a) => ({
+      value: a,
+      label: a,
+      icon: getAmenityIcon(a),
+    }));
+  }, [catalog.amenity_items, catalog.amenities, form.amenities]);
 
   return (
     <GlassBentoCard title="4. Room Configuration, Amenities & Photos">

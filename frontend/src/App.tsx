@@ -5,6 +5,7 @@ import { RequireAuth } from "./components/layout/RequireAuth";
 import { useRouteMemory } from "./hooks/useRouteMemory";
 import { AuthProvider } from "./lib/auth-context";
 import { CustomerPortalPage } from "./pages/account/CustomerPortalPage";
+import { AdminAmenitiesPage } from "./pages/admin/AdminAmenitiesPage";
 import { AdminBuyerLedgerPage } from "./pages/admin/AdminBuyerLedgerPage";
 import { AdminOpsQueuePage } from "./pages/admin/AdminOpsQueuePage";
 import { AdminOverviewPage } from "./pages/admin/AdminOverviewPage";
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="ops" element={<AdminOpsQueuePage />} />
               <Route path="ledger" element={<AdminBuyerLedgerPage />} />
               <Route path="properties" element={<AdminPropertiesPage />} />
+              <Route path="amenities" element={<AdminAmenitiesPage />} />
               <Route path="users" element={<AdminUsersRbacPage />} />
             </Route>
           </Route>

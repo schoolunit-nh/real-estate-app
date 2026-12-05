@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Modal } from "../../components/ui";
-import { getAmenityIcon } from "../../lib/amenities";
+import { useCatalog } from "../../hooks/useCatalog";
+import { resolveAmenityIcon } from "../../lib/amenities";
 
 interface AmenitiesSectionProps {
   amenities: string[];
@@ -8,6 +9,7 @@ interface AmenitiesSectionProps {
 
 export function AmenitiesSection({ amenities }: AmenitiesSectionProps) {
   const [showAll, setShowAll] = useState(false);
+  const { catalog } = useCatalog();
 
   if (!amenities.length) return null;
 
@@ -20,7 +22,7 @@ export function AmenitiesSection({ amenities }: AmenitiesSectionProps) {
 
       <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
         {preview.map((item) => {
-          const Icon = getAmenityIcon(item);
+          const Icon = resolveAmenityIcon(item, catalog.amenity_items);
           return (
             <div key={item} className="flex items-center gap-3.5 text-sm text-ink">
               <Icon size={20} strokeWidth={1.75} className="shrink-0 text-ink-muted" />
@@ -48,7 +50,7 @@ export function AmenitiesSection({ amenities }: AmenitiesSectionProps) {
       >
         <div className="max-h-[60vh] divide-y divide-line overflow-y-auto pr-1">
           {amenities.map((item) => {
-            const Icon = getAmenityIcon(item);
+            const Icon = resolveAmenityIcon(item, catalog.amenity_items);
             return (
               <div key={item} className="flex items-center gap-3.5 py-3.5 text-sm text-ink">
                 <Icon size={20} strokeWidth={1.75} className="shrink-0 text-ink-muted" />

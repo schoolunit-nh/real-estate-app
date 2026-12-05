@@ -35,6 +35,26 @@ export interface ActiveMarket {
   areas: string[];
 }
 
+export interface AmenityItem {
+  id: string;
+  name: string;
+  icon: string;
+  category: string;
+  is_active: boolean;
+  display_order: number;
+  usage_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AmenityPayload {
+  name: string;
+  icon: string;
+  category: string;
+  is_active?: boolean;
+  display_order?: number;
+}
+
 export interface CatalogPayload {
   locations: StateCatalogItem[];
   popular_areas?: PopularAreaItem[];
@@ -46,6 +66,7 @@ export interface CatalogPayload {
   title_document_types: CatalogChoice[];
   furnishing_options: CatalogChoice[];
   amenities: string[];
+  amenity_items?: AmenityItem[];
 }
 
 export interface AdminAnalytics {

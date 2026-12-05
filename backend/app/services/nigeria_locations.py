@@ -387,6 +387,7 @@ def infer_location_from_text(text: Optional[str]) -> Optional[Dict[str, Optional
 def build_live_catalog_payload(
     published_props: List[Any],
     db_locations: Optional[List[Any]] = None,
+    db_amenities: Optional[List[Any]] = None,
 ) -> Dict[str, Any]:
     """Builds location catalog enriched with live published/reserved listing counts and DB-wide locations."""
     state_counts: Dict[str, int] = {}
@@ -529,10 +530,27 @@ def build_live_catalog_payload(
         ]
     payload["active_markets"] = active_markets
     payload["searchable_locations"] = searchable
+    if db_amenities is not None:
+        payload["amenities"] = [
+            a.name for a in db_amenities if getattr(a, "is_active", True)
+        ]
+        payload["amenity_items"] = [
+            {
+                "id": a.id,
+                "name": a.name,
+                "icon": a.icon,
+                "category": a.category,
+                "is_active": a.is_active,
+                "display_order": a.display_order,
+            }
+            for a in db_amenities
+        ]
     return payload
 
 
 def get_catalog_payload() -> Dict[str, Any]:
+    from .amenity_catalog import DEFAULT_AMENITIES
+
     return {
         "locations": NIGERIA_LOCATIONS,
         "popular_areas": POPULAR_AREAS,
@@ -544,4 +562,15 @@ def get_catalog_payload() -> Dict[str, Any]:
         "title_document_types": TITLE_DOCUMENT_TYPES,
         "furnishing_options": FURNISHING_OPTIONS,
         "amenities": AMENITIES_CATALOG,
+        "amenity_items": [
+            {
+                "id": f"default-{item['display_order']}",
+                "name": item["name"],
+                "icon": item["icon"],
+                "category": item["category"],
+                "is_active": True,
+                "display_order": item["display_order"],
+            }
+            for item in DEFAULT_AMENITIES
+        ],
     }

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session, select
 
 from ..database import get_session
+from ..models.amenity import Amenity
 from ..models.location import Location
 from ..models.property import Property
 from ..services.geocoder import reverse_geocode_coords, search_places
@@ -22,7 +23,14 @@ def get_locations_and_catalog(session: Session = Depends(get_session)):
         select(Property).where(Property.status.in_(["published", "reserved"]))
     ).all()
     db_locations = session.exec(select(Location)).all()
-    return build_live_catalog_payload(published, db_locations=db_locations)
+    db_amenities = session.exec(
+        select(Amenity).order_by(Amenity.display_order.asc(), Amenity.name.asc())
+    ).all()
+    return build_live_catalog_payload(
+        published,
+        db_locations=db_locations,
+        db_amenities=db_amenities,
+    )
 
 
 @router.get("/places")

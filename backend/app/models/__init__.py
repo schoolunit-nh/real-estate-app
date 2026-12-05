@@ -1,3 +1,4 @@
+from .amenity import Amenity
 from .chat import InquiryMessage, InquiryThread
 from .customer_features import SavedProperty, SearchAlert, UserSearchHistory
 from .deal import Inspection, Offer, Transaction
@@ -9,6 +10,7 @@ from .review import Review, ReviewDispute, ReviewPromptState
 from .user import User, UserSession
 
 __all__ = [
+    "Amenity",
     "User",
     "UserSession",
     "Property",

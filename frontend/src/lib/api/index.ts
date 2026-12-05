@@ -1,4 +1,5 @@
 export * from "./client";
+export * from "./amenities.api";
 export * from "./auth.api";
 export * from "./catalog.api";
 export * from "./properties.api";

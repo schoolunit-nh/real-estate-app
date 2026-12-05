@@ -9,6 +9,7 @@ import {
   ReceiptText,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Users,
 } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
@@ -33,6 +34,7 @@ const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
       { label: "Ops Review Queue", to: "/admin/ops", icon: ShieldAlert, permission: "ops.review" },
       { label: "Buyer Ledger", to: "/admin/ledger", icon: ReceiptText, permission: "transactions.view_all" },
       { label: "All Properties", to: "/admin/properties", icon: Building2, permission: "properties.manage_all" },
+      { label: "Amenities", to: "/admin/amenities", icon: Sparkles, permission: "amenities.manage" },
       { label: "Users & RBAC", to: "/admin/users", icon: Users, permission: "users.manage" },
     ],
   },

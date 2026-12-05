@@ -57,6 +57,7 @@ PERMISSIONS_CATALOG: List[Dict[str, str]] = [
     {"key": "users.manage", "label": "Manage Users & Roles", "category": "Governance"},
     {"key": "rbac.view", "label": "Inspect RBAC Matrix", "category": "Governance"},
     {"key": "ops.review", "label": "Ops Review Queue & Moderation", "category": "Governance"},
+    {"key": "amenities.manage", "label": "Manage Amenities Catalog", "category": "Governance"},
 ]
 
 ROLE_PERMISSIONS: Dict[str, List[str]] = {
@@ -85,6 +86,7 @@ ROLE_PERMISSIONS: Dict[str, List[str]] = {
         "users.manage",
         "rbac.view",
         "ops.review",
+        "amenities.manage",
     ],
     "landlord": [
         "marketplace.browse",

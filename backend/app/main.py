@@ -11,6 +11,7 @@ from .config import get_settings
 from .database import create_db_and_tables, engine
 from .routers import (
     alerts_and_saved,
+    amenities,
     analytics,
     inquiries,
     inspections,
@@ -25,6 +26,7 @@ from .routers import (
     users,
 )
 from .seed import seed_data
+from .services.amenity_catalog import seed_amenities_if_needed
 from .services.nigeria_dataset import seed_locations_if_needed
 
 settings = get_settings()
@@ -47,6 +49,7 @@ async def lifespan(app: FastAPI):
     create_db_and_tables()
     with Session(engine) as session:
         seed_locations_if_needed(session)
+        seed_amenities_if_needed(session)
         seed_data(session)
     yield
 
@@ -70,6 +73,7 @@ Path(settings.uploads_dir).mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", CachedStaticFiles(directory=settings.uploads_dir), name="uploads")
 
 app.include_router(auth.router)
+app.include_router(amenities.router)
 app.include_router(locations.router)
 app.include_router(properties.router)
 app.include_router(alerts_and_saved.router)

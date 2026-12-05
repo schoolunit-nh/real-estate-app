@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { catalogApi } from "../lib/api";
 import type { CatalogPayload } from "../types";
 
@@ -37,17 +37,46 @@ const DEFAULT_CATALOG: CatalogPayload = {
     { value: "furnished", label: "Fully Furnished" },
   ],
   amenities: [],
+  amenity_items: [],
 };
 
 let cachedCatalog: CatalogPayload | null = null;
+const listeners = new Set<() => void>();
+
+/**
+ * Clears the cached catalog payload and notifies active `useCatalog` consumers to refetch.
+ */
+export function invalidateCatalogCache() {
+  cachedCatalog = null;
+  listeners.forEach((notify) => notify());
+}
 
 export function useCatalog() {
   const [catalog, setCatalog] = useState<CatalogPayload>(cachedCatalog ?? DEFAULT_CATALOG);
   const [loading, setLoading] = useState(!cachedCatalog);
+  const [version, setVersion] = useState(0);
+
+  const refresh = useCallback(() => {
+    cachedCatalog = null;
+    setVersion((v) => v + 1);
+  }, []);
 
   useEffect(() => {
-    if (cachedCatalog) return;
+    const onInvalidate = () => setVersion((v) => v + 1);
+    listeners.add(onInvalidate);
+    return () => {
+      listeners.delete(onInvalidate);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (cachedCatalog) {
+      setCatalog(cachedCatalog);
+      setLoading(false);
+      return;
+    }
     let active = true;
+    setLoading(true);
     catalogApi
       .getCatalog()
       .then((data) => {
@@ -61,7 +90,7 @@ export function useCatalog() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [version]);
 
-  return { catalog, loading };
+  return { catalog, loading, refresh };
 }
