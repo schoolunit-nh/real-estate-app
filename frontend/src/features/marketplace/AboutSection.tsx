@@ -1,4 +1,4 @@
-import { ArrowUpRight, Compass, Sparkles, Target } from "lucide-react";
+import { ArrowUpRight, Compass, Target } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export function AboutSection() {
@@ -13,14 +13,16 @@ export function AboutSection() {
             One place to browse, compare, and arrange viewings.
           </h2>
           <p className="text-sm leading-relaxed text-ink-muted sm:text-base">
-            Finding a home to buy or rent in Nigeria can mean scrolling through social media,
-            calling different agents and travelling to view homes that don&rsquo;t suit your needs.
-            We created JajaRent to make that search simpler.
+            Finding a home to buy or rent in Nigeria can mean scrolling through
+            social media, calling different agents and travelling to view homes
+            that don&rsquo;t suit your needs. We created JajaRent to make that
+            search simpler.
           </p>
           <p className="text-sm leading-relaxed text-ink-muted">
-            JajaRent connects buyers with sellers and renters with landlords and agents — giving
-            you a clearer picture of what&rsquo;s available before you spend time and money on
-            viewings, so you can take the next step with confidence.
+            JajaRent connects buyers with sellers and renters with landlords and
+            agents — giving you a clearer picture of what&rsquo;s available
+            before you spend time and money on viewings, so you can take the
+            next step with confidence.
           </p>
           <div className="pt-2">
             <Link
@@ -41,9 +43,10 @@ export function AboutSection() {
               <h3 className="text-sm font-semibold text-ink">Our Vision</h3>
             </div>
             <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
-              A future where buyers and renters across Nigeria can easily find homes that fit their
-              needs and budgets, sellers can connect with interested buyers, and landlords and
-              agents can reach the right tenants for their properties.
+              A future where buyers and renters across Nigeria can easily find
+              homes that fit their needs and budgets, sellers can connect with
+              interested buyers, and landlords and agents can reach the right
+              tenants for their properties.
             </p>
           </div>
 
@@ -55,9 +58,10 @@ export function AboutSection() {
               <h3 className="text-sm font-semibold text-ink">Our Mission</h3>
             </div>
             <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
-              To make buying and renting homes in Nigeria simpler by giving people one place to
-              browse listings, compare prices and locations, and arrange viewings. We connect buyers
-              with sellers and help landlords and agents reach people who are actively looking for a
+              To make buying and renting homes in Nigeria simpler by giving
+              people one place to browse listings, compare prices and locations,
+              and arrange viewings. We connect buyers with sellers and help
+              landlords and agents reach people who are actively looking for a
               home.
             </p>
           </div>

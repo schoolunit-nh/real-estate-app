@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X, type LucideIcon } from "lucide-react";
 import { useFloatingPopover } from "../../hooks/useFloatingPopover";
 import { cn } from "../../lib/format";
 
@@ -10,6 +10,7 @@ export interface ComboboxOption {
   subtitle?: string;
   badge?: string;
   group?: string;
+  icon?: LucideIcon;
 }
 
 interface ComboboxProps {

@@ -78,11 +78,13 @@ export function MultiCombobox({
           ) : (
             values.map((val) => {
               const opt = options.find((o) => o.value === val);
+              const Icon = opt?.icon;
               return (
                 <span
                   key={val}
-                  className="inline-flex items-center gap-1 rounded-full bg-stone px-2.5 py-0.5 text-xs font-medium text-ink"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-stone px-2.5 py-0.5 text-xs font-medium text-ink"
                 >
+                  {Icon && <Icon size={12} strokeWidth={1.75} className="shrink-0 text-ink-muted" />}
                   {opt?.label ?? val}
                   <span
                     role="button"
@@ -139,6 +141,7 @@ export function MultiCombobox({
             <div className="max-h-60 overflow-y-auto p-1.5">
               {filtered.map((opt) => {
                 const checked = values.includes(opt.value);
+                const Icon = opt.icon;
                 return (
                   <button
                     key={opt.value}
@@ -146,8 +149,9 @@ export function MultiCombobox({
                     onClick={() => toggleValue(opt.value)}
                     className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-stone"
                   >
-                    <span className={cn("truncate", checked && "font-medium text-ink")}>
-                      {opt.label}
+                    <span className={cn("flex min-w-0 items-center gap-2.5", checked && "font-medium text-ink")}>
+                      {Icon && <Icon size={16} strokeWidth={1.75} className="shrink-0 text-ink-muted" />}
+                      <span className="truncate">{opt.label}</span>
                     </span>
                     <span
                       className={cn(

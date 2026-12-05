@@ -8,6 +8,7 @@ import {
   type ComboboxOption,
 } from "../../components/ui";
 import { useCatalog } from "../../hooks/useCatalog";
+import { getAmenityIcon } from "../../lib/amenities";
 import { normalizePropertyGallery } from "../../lib/media";
 import type { FurnishingType, PropertyPayload } from "../../types";
 
@@ -25,7 +26,7 @@ export function PropertySpecsMediaSection({ form, onUpdate }: PropertySpecsMedia
   );
 
   const amenityOptions = useMemo<ComboboxOption[]>(
-    () => catalog.amenities.map((a) => ({ value: a, label: a })),
+    () => catalog.amenities.map((a) => ({ value: a, label: a, icon: getAmenityIcon(a) })),
     [catalog.amenities],
   );
 
