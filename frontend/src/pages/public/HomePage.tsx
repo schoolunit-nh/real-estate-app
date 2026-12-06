@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, WifiOff } from "lucide-react";
+// import { RefreshCw, WifiOff } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   // AboutSection,
@@ -11,10 +11,19 @@ import {
 } from "../../features/marketplace";
 import { propertiesApi } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
-import { cachePropertiesSnapshot, readListingsCache } from "../../lib/listings-cache";
+import {
+  cachePropertiesSnapshot,
+  readListingsCache,
+} from "../../lib/listings-cache";
 import { cn } from "../../lib/format";
-import { setPendingAction, consumePendingAction } from "../../lib/pending-action";
-import { getPrimaryLocationHint, setLocationOverride } from "../../lib/search-clues";
+import {
+  setPendingAction,
+  consumePendingAction,
+} from "../../lib/pending-action";
+import {
+  getPrimaryLocationHint,
+  setLocationOverride,
+} from "../../lib/search-clues";
 import type { Property, RecommendationsResponse } from "../../types";
 
 const INTENT_TABS: { key: string; label: string }[] = [
@@ -35,29 +44,32 @@ export function HomePage() {
   const [_offlineBanner, setOfflineBanner] = useState(false);
   const [_retrying, setRetrying] = useState(false);
 
-  const loadHome = useCallback(async (overrideLoc?: { area?: string; state?: string }) => {
-    setRetrying(true);
-    try {
-      const hint = overrideLoc ?? getPrimaryLocationHint();
-      const [recData, allRows] = await Promise.all([
-        propertiesApi.getRecommendations({ ...hint, limit: 4 }),
-        propertiesApi.listPublic(),
-      ]);
-      setRecs(recData);
-      setLatest(allRows);
-      cachePropertiesSnapshot("home", allRows.slice(0, 12));
-      setOfflineBanner(false);
-    } catch {
-      const cached = readListingsCache<Property[]>("home");
-      if (cached?.data?.length) {
-        setLatest(cached.data);
+  const loadHome = useCallback(
+    async (overrideLoc?: { area?: string; state?: string }) => {
+      setRetrying(true);
+      try {
+        const hint = overrideLoc ?? getPrimaryLocationHint();
+        const [recData, allRows] = await Promise.all([
+          propertiesApi.getRecommendations({ ...hint, limit: 4 }),
+          propertiesApi.listPublic(),
+        ]);
+        setRecs(recData);
+        setLatest(allRows);
+        cachePropertiesSnapshot("home", allRows.slice(0, 12));
+        setOfflineBanner(false);
+      } catch {
+        const cached = readListingsCache<Property[]>("home");
+        if (cached?.data?.length) {
+          setLatest(cached.data);
+        }
+        setOfflineBanner(true);
+      } finally {
+        setRetrying(false);
+        setInitialLoading(false);
       }
-      setOfflineBanner(true);
-    } finally {
-      setRetrying(false);
-      setInitialLoading(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
     void loadHome();
@@ -71,7 +83,7 @@ export function HomePage() {
       propertiesApi
         .saveProperty(pid)
         .then(() => void loadHome())
-        .catch(() => { });
+        .catch(() => {});
     }
   }, [user, loadHome]);
 
@@ -96,9 +108,13 @@ export function HomePage() {
       await propertiesApi.saveProperty(propertyId);
     }
     const toggle = (list: Property[]) =>
-      list.map((p) => (p.id === propertyId ? { ...p, is_saved: !currentlySaved } : p));
+      list.map((p) =>
+        p.id === propertyId ? { ...p, is_saved: !currentlySaved } : p,
+      );
     setLatest(toggle);
-    setRecs((prev) => (prev ? { ...prev, recommended: toggle(prev.recommended) } : prev));
+    setRecs((prev) =>
+      prev ? { ...prev, recommended: toggle(prev.recommended) } : prev,
+    );
   }
 
   const intentFiltered = latest
@@ -190,7 +206,11 @@ export function HomePage() {
         ) : (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {intentFiltered.map((item) => (
-              <PropertyCard key={item.id} property={item} onToggleSave={handleToggleSave} />
+              <PropertyCard
+                key={item.id}
+                property={item}
+                onToggleSave={handleToggleSave}
+              />
             ))}
           </div>
         )}
