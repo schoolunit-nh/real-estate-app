@@ -1,13 +1,24 @@
-import { Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import { DashboardSidebar } from "./DashboardSidebar";
 import { DashboardTopbar } from "./DashboardTopbar";
 
 export function DashboardLayout() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
+
   return (
     <div className="flex min-h-screen bg-dashboard text-ink">
-      <DashboardSidebar />
+      <DashboardSidebar
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
-        <DashboardTopbar />
+        <DashboardTopbar onOpenMobileMenu={() => setMobileNavOpen(true)} />
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-8">
           <Outlet />
         </main>

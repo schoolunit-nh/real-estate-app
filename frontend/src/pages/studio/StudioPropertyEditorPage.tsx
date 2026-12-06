@@ -1,16 +1,37 @@
-import { useEffect, useState } from "react";
-import { Save, Send } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Save,
+  Send,
+  Sparkles,
+} from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { GlassBentoCard } from "../../components/ui";
+import {
+  PropertyBasicsLivePreview,
   PropertyBasicsSection,
-  PropertyLocationPricingSection,
+  PropertyLocationPicker,
+  PropertyPricingSection,
   PropertySpecsMediaSection,
   PropertyTitlePartnersSection,
   ReviewFeedbackBanner,
+  type DraftInferenceMeta,
+  type ReadinessItem,
 } from "../../features/properties";
 import { propertiesApi } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
+import { cn } from "../../lib/format";
 import { normalizePropertyGallery } from "../../lib/media";
-import type { PropertyPayload, PropertyStatus } from "../../types";
+import {
+  cascadeRoomConfigFromBedrooms,
+  inferDefaultsForDraft,
+  inferFromHeadline,
+  saveUploaderPreference,
+} from "../../lib/property-inference";
+import type { ListingType, Property, PropertyPayload, PropertyStatus } from "../../types";
 
 const EMPTY_FORM: PropertyPayload = {
   title: "",
@@ -46,23 +67,111 @@ const EMPTY_FORM: PropertyPayload = {
   agent_id: null,
 };
 
+const WIZARD_STEPS = [
+  { id: "basics", label: "Basics", shortTitle: "1. Basics" },
+  { id: "location", label: "Location", shortTitle: "2. Location" },
+  { id: "pricing", label: "Pricing", shortTitle: "3. Pricing" },
+  { id: "space_media", label: "Rooms & Photos", shortTitle: "4. Rooms & Photos" },
+  { id: "title_review", label: "Title & Review", shortTitle: "5. Title & Review" },
+] as const;
+
+const INFERRED_FIELD_KEYS = [
+  "bedrooms",
+  "bathrooms",
+  "toilets",
+  "parking_spaces",
+  "floors",
+  "area_sqm",
+  "furnishing",
+  "title_document_type",
+] as const;
+
+function hasMeaningfulDraftContent(draft: Partial<PropertyPayload>): boolean {
+  return Boolean(
+    draft.title?.trim() ||
+      draft.summary?.trim() ||
+      draft.description?.trim() ||
+      draft.state?.trim() ||
+      draft.area?.trim() ||
+      (draft.price_ngn ?? 0) > 0 ||
+      (draft.gallery?.length ?? 0) > 0 ||
+      (draft.images?.length ?? 0) > 0,
+  );
+}
+
+function readLocalDraft(storageKey: string): PropertyPayload | null {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PropertyPayload>;
+    if (!parsed || typeof parsed !== "object" || !hasMeaningfulDraftContent(parsed)) {
+      return null;
+    }
+    return {
+      ...EMPTY_FORM,
+      ...parsed,
+      gallery: normalizePropertyGallery(parsed.gallery, parsed.images),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function StudioPropertyEditorPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const isEditing = Boolean(id);
+  const draftStorageKey = isEditing
+    ? `jajarent.draft:property:edit:${id}`
+    : "jajarent.draft:property:new";
 
-  const [form, setForm] = useState<PropertyPayload>(EMPTY_FORM);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [form, setForm] = useState<PropertyPayload>(() => {
+    if (!isEditing) {
+      return readLocalDraft("jajarent.draft:property:new") ?? EMPTY_FORM;
+    }
+    return EMPTY_FORM;
+  });
+  const [restoredDraft, setRestoredDraft] = useState<boolean>(
+    () => !isEditing && readLocalDraft("jajarent.draft:property:new") !== null,
+  );
+  const [pastListings, setPastListings] = useState<Property[]>([]);
+  const [inferredApplied, setInferredApplied] = useState(false);
+
   const [status, setStatus] = useState<PropertyStatus | undefined>();
   const [reviewNotes, setReviewNotes] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [savedLocallyAt, setSavedLocallyAt] = useState<string>("");
 
+  const touchedFieldsRef = useRef<Set<string>>(new Set());
+  const editLoadedRef = useRef(false);
+  const editDirtyRef = useRef(false);
+
+  // Mark restored draft fields as touched so auto-inference does not overwrite user draft values
   useEffect(() => {
-    if (!id) return;
+    if (!isEditing && restoredDraft) {
+      for (const key of INFERRED_FIELD_KEYS) {
+        touchedFieldsRef.current.add(key);
+      }
+    }
+  }, [isEditing, restoredDraft]);
+
+  // Load existing listing when editing
+  useEffect(() => {
+    if (!id) {
+      editLoadedRef.current = false;
+      editDirtyRef.current = false;
+      return;
+    }
+    editLoadedRef.current = false;
+    editDirtyRef.current = false;
     propertiesApi.getDetail(id).then((prop) => {
       setStatus(prop.status);
       setReviewNotes(prop.review_notes ?? null);
-      setForm({
+      const serverForm: PropertyPayload = {
         title: prop.title,
         summary: prop.summary,
         description: prop.description,
@@ -94,52 +203,340 @@ export function StudioPropertyEditorPage() {
         title_document_url: prop.title_document_url,
         landlord_id: prop.landlord_id,
         agent_id: prop.agent_id,
-      });
+      };
+      const localOverlay = readLocalDraft(`jajarent.draft:property:edit:${id}`);
+      if (localOverlay) {
+        setForm(localOverlay);
+        editDirtyRef.current = true;
+      } else {
+        setForm(serverForm);
+      }
+      editLoadedRef.current = true;
     });
   }, [id]);
 
-  function updateForm(patch: Partial<PropertyPayload>) {
+  // Load uploader's past listings in background for smart defaults
+  useEffect(() => {
+    if (isEditing) return;
+    let active = true;
+    propertiesApi
+      .listMine()
+      .then((rows) => {
+        if (active) setPastListings(rows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isEditing]);
+
+  const inferredResult = useMemo(
+    () =>
+      inferDefaultsForDraft(
+        pastListings,
+        form.property_type,
+        form.listing_type,
+        user?.id,
+      ),
+    [pastListings, form.property_type, form.listing_type, user?.id],
+  );
+
+  // Auto-apply inferred defaults to untouched fields on new drafts
+  useEffect(() => {
+    if (isEditing || restoredDraft) return;
+    setForm((prev) => {
+      const nextPatch: Partial<PropertyPayload> = {};
+      let changed = false;
+      for (const [k, v] of Object.entries(inferredResult.patch)) {
+        if (!touchedFieldsRef.current.has(k) && v !== undefined) {
+          const key = k as keyof PropertyPayload;
+          if (prev[key] !== v) {
+            (nextPatch as Record<string, unknown>)[key] = v;
+            changed = true;
+          }
+        }
+      }
+      return changed ? { ...prev, ...nextPatch } : prev;
+    });
+    setInferredApplied(true);
+  }, [isEditing, restoredDraft, inferredResult]);
+
+  // Debounced auto-save to localStorage
+  useEffect(() => {
+    if (isEditing && (!editLoadedRef.current || !editDirtyRef.current)) return;
+    if (!isEditing && !hasMeaningfulDraftContent(form)) return;
+
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(draftStorageKey, JSON.stringify(form));
+        const nowLabel = new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        setSavedLocallyAt(nowLabel);
+      } catch {
+        /* ignore storage quota errors */
+      }
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [form, draftStorageKey, isEditing]);
+
+  function updateForm(patch: Partial<PropertyPayload>, markTouched = true) {
+    if (markTouched) {
+      for (const key of Object.keys(patch)) {
+        touchedFieldsRef.current.add(key);
+      }
+    }
+    if (isEditing) {
+      editDirtyRef.current = true;
+    }
     setForm((prev) => ({ ...prev, ...patch }));
   }
 
+  function handleListingTypeChange(next: ListingType) {
+    const patch: Partial<PropertyPayload> = {
+      listing_type: next,
+      rent_period:
+        next === "rent" || next === "commercial"
+          ? "yearly"
+          : next === "shortlet"
+            ? "nightly"
+            : "one_time",
+    };
+
+    if (!touchedFieldsRef.current.has("property_type")) {
+      if (next === "land") patch.property_type = "land_plot";
+      else if (next === "commercial") patch.property_type = "commercial_space";
+      else if (form.property_type === "land_plot" || form.property_type === "commercial_space") {
+        patch.property_type = "duplex";
+      }
+    }
+    if (!touchedFieldsRef.current.has("furnishing") && next === "shortlet") {
+      patch.furnishing = "furnished";
+    }
+
+    if (isEditing) editDirtyRef.current = true;
+    touchedFieldsRef.current.add("listing_type");
+    touchedFieldsRef.current.add("rent_period");
+    setForm((prev) => ({ ...prev, ...patch }));
+  }
+
+  function handlePropertyTypeChange(nextType: string) {
+    touchedFieldsRef.current.add("property_type");
+    if (isEditing) editDirtyRef.current = true;
+    setForm((prev) => ({ ...prev, property_type: nextType }));
+  }
+
+  function handleBedroomsChange(bedrooms: number) {
+    touchedFieldsRef.current.add("bedrooms");
+    const patch = cascadeRoomConfigFromBedrooms(bedrooms, touchedFieldsRef.current);
+    if (isEditing) editDirtyRef.current = true;
+    setForm((prev) => ({ ...prev, ...patch }));
+  }
+
+  function applyInferredDefaults() {
+    for (const key of Object.keys(inferredResult.patch)) {
+      touchedFieldsRef.current.delete(key);
+    }
+    if (isEditing) editDirtyRef.current = true;
+    setForm((prev) => ({ ...prev, ...inferredResult.patch }));
+    setInferredApplied(true);
+  }
+
+  function resetRoomsToZero() {
+    const zeroPatch: Partial<PropertyPayload> = {
+      bedrooms: 0,
+      bathrooms: 0,
+      toilets: 0,
+      parking_spaces: 0,
+      floors: 0,
+    };
+    updateForm(zeroPatch, true);
+    setInferredApplied(false);
+  }
+
+  function startFreshDraft() {
+    try {
+      localStorage.removeItem(draftStorageKey);
+    } catch {
+      /* ignore */
+    }
+    touchedFieldsRef.current.clear();
+    setRestoredDraft(false);
+    setSavedLocallyAt("");
+    setError("");
+    const freshDefaults = inferDefaultsForDraft(
+      pastListings,
+      EMPTY_FORM.property_type,
+      EMPTY_FORM.listing_type,
+      user?.id,
+    );
+    setForm({ ...EMPTY_FORM, ...freshDefaults.patch });
+    setInferredApplied(true);
+    setStepIndex(0);
+  }
+
+  const headlineClues = useMemo(() => inferFromHeadline(form.title), [form.title]);
+
+  function applyHeadlineClues() {
+    const patch: Partial<PropertyPayload> = {};
+    if (headlineClues.property_type && headlineClues.property_type !== form.property_type) {
+      patch.property_type = headlineClues.property_type;
+      touchedFieldsRef.current.add("property_type");
+    }
+    if (headlineClues.bedrooms !== undefined && headlineClues.bedrooms !== form.bedrooms) {
+      touchedFieldsRef.current.add("bedrooms");
+      Object.assign(
+        patch,
+        cascadeRoomConfigFromBedrooms(headlineClues.bedrooms, touchedFieldsRef.current),
+      );
+    }
+    const addedAmenities = headlineClues.amenities.filter((a) => !form.amenities.includes(a));
+    if (addedAmenities.length > 0) {
+      patch.amenities = [...form.amenities, ...addedAmenities];
+      touchedFieldsRef.current.add("amenities");
+    }
+    if (Object.keys(patch).length > 0) {
+      if (isEditing) editDirtyRef.current = true;
+      setForm((prev) => ({ ...prev, ...patch }));
+    }
+  }
+
+  const inferenceMeta: DraftInferenceMeta | null = isEditing
+    ? null
+    : {
+        source: inferredResult.source,
+        reason: inferredResult.reason,
+        suggestedAmenities: inferredResult.suggestedAmenities,
+        applied: inferredApplied,
+      };
+
+  const stepComplete = [
+    form.title.trim().length > 0,
+    Boolean(form.state.trim() && (form.area.trim() || form.city.trim())),
+    form.price_ngn > 0,
+    (form.gallery?.length ?? form.images.length) > 0,
+    Boolean(form.title_document_type),
+  ];
+
+  const readinessItems: ReadinessItem[] = [
+    {
+      label: "Property headline",
+      ok: form.title.trim().length > 0,
+      required: true,
+      stepIndex: 0,
+    },
+    {
+      label: "Nigerian state & neighborhood / city",
+      ok: Boolean(form.state.trim() && (form.area.trim() || form.city.trim())),
+      required: true,
+      stepIndex: 1,
+    },
+    {
+      label: "Base price / rent (₦)",
+      ok: form.price_ngn > 0,
+      required: true,
+      stepIndex: 2,
+    },
+    {
+      label: "At least 1 photo in a room section",
+      ok: (form.gallery?.length ?? form.images.length) > 0,
+      required: false,
+      stepIndex: 3,
+    },
+    {
+      label: "Title document type selected",
+      ok: Boolean(form.title_document_type),
+      required: true,
+      stepIndex: 4,
+    },
+    {
+      label: "Title document scan uploaded",
+      ok: Boolean(form.title_document_url),
+      required: false,
+      stepIndex: 4,
+    },
+  ];
+
   async function persist(submitForReview: boolean) {
     setError("");
+    setToast("");
+
     if (!form.title.trim()) {
       setError("Please enter a property headline.");
+      setStepIndex(0);
       return;
     }
-    if (!form.state.trim()) {
+
+    if (submitForReview && !form.state.trim()) {
       setError("Please search and select a Nigerian location (state is required).");
+      setStepIndex(1);
       return;
     }
     if (submitForReview && !(form.area.trim() || form.city.trim())) {
       setError("Please specify a neighborhood, area, or city before submitting for review.");
+      setStepIndex(1);
       return;
     }
     if (submitForReview && form.price_ngn <= 0) {
       setError("Please enter a valid price before submitting for review.");
+      setStepIndex(2);
       return;
     }
 
+    const trimmedState = form.state.trim();
+    const trimmedArea = form.area.trim();
     const payload: PropertyPayload = {
       ...form,
-      state: form.state.trim(),
-      area: form.area.trim(),
-      city: form.city.trim() || form.area.trim() || form.state.trim(),
+      state: trimmedState,
+      area: trimmedArea,
+      city: form.city.trim() || trimmedArea || trimmedState,
       address: form.address.trim(),
     };
 
     setSaving(true);
     try {
+      saveUploaderPreference(user?.id, payload);
       if (isEditing && id) {
         const updated = await propertiesApi.update(id, payload);
-        if (submitForReview && ["draft", "changes_requested", "rejected"].includes(updated.status)) {
+        if (
+          submitForReview &&
+          ["draft", "changes_requested", "rejected"].includes(updated.status)
+        ) {
           await propertiesApi.submitForReview(id);
         }
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {
+          /* ignore */
+        }
+        editDirtyRef.current = false;
+        setSavedLocallyAt("");
+        if (submitForReview) {
+          navigate("/studio/properties");
+        } else {
+          setToast("Draft changes saved.");
+        }
       } else {
-        await propertiesApi.create({ ...payload, submit_for_review: submitForReview });
+        const created = await propertiesApi.create({
+          ...payload,
+          submit_for_review: submitForReview,
+        });
+        try {
+          localStorage.removeItem(draftStorageKey);
+        } catch {
+          /* ignore */
+        }
+        setSavedLocallyAt("");
+        setRestoredDraft(false);
+        if (submitForReview) {
+          navigate("/studio/properties");
+        } else {
+          setToast("Draft saved to your studio.");
+          navigate(`/studio/properties/${created.id}/edit`, { replace: true });
+        }
       }
-      navigate("/studio/properties");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save property");
     } finally {
@@ -147,49 +544,227 @@ export function StudioPropertyEditorPage() {
     }
   }
 
+  const currentStep = WIZARD_STEPS[stepIndex];
+  const nextStep = WIZARD_STEPS[stepIndex + 1];
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        persist(false);
+        void persist(false);
       }}
-      className="space-y-6"
+      className="space-y-6 pb-24"
     >
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-ink">
-            {isEditing ? "Edit Property Listing" : "New Property Draft"}
-          </h1>
-          <p className="text-sm text-ink-muted">
-            Save privately as a draft or submit directly to the Admin Review Pipeline.
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-2xl font-semibold text-ink">
+              {isEditing ? "Edit Property Listing" : "New Property Draft"}
+            </h1>
+            {savedLocallyAt && (
+              <span className="rounded-full border border-line bg-white/80 px-2.5 py-0.5 text-[11px] text-ink-muted">
+                Saved locally · {savedLocallyAt}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            Move freely between steps. Save privately as a draft anytime or submit for Admin review.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2.5 text-xs font-medium text-ink hover:bg-stone"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2.5 text-xs font-medium text-ink hover:bg-stone disabled:opacity-50"
           >
-            <Save size={14} /> {isEditing ? "Save Changes" : "Save as Draft"}
+            <Save size={14} /> {isEditing ? "Save Changes" : "Save Draft"}
           </button>
           <button
             type="button"
             disabled={saving}
-            onClick={() => persist(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 text-xs font-medium text-white hover:opacity-90"
+            onClick={() => void persist(true)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
             <Send size={14} /> Submit for Review
           </button>
         </div>
       </div>
 
-      <ReviewFeedbackBanner status={status} reviewNotes={reviewNotes} />
-      {error && <p className="rounded-xl bg-red-50 px-4 py-2.5 text-xs text-danger">{error}</p>}
+      {/* Restored local draft banner */}
+      {restoredDraft && !isEditing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/20 bg-brand-soft/60 px-4 py-3 text-xs text-ink">
+          <span className="inline-flex items-center gap-2 font-medium">
+            <Sparkles size={14} className="text-brand" />
+            Restored your unfinished draft from this browser.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={startFreshDraft}
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 font-medium text-ink hover:bg-stone"
+            >
+              <RotateCcw size={12} /> Start fresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setRestoredDraft(false)}
+              className="rounded-full px-2.5 py-1 text-ink-muted hover:text-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
-      <PropertyBasicsSection form={form} onUpdate={updateForm} />
-      <PropertyLocationPricingSection form={form} onUpdate={updateForm} />
-      <PropertySpecsMediaSection form={form} onUpdate={updateForm} />
-      <PropertyTitlePartnersSection form={form} onUpdate={updateForm} />
+      <ReviewFeedbackBanner status={status} reviewNotes={reviewNotes} />
+      {error && (
+        <p className="rounded-xl bg-red-50 px-4 py-2.5 text-xs font-medium text-danger">
+          {error}
+        </p>
+      )}
+      {toast && (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
+          {toast}
+        </p>
+      )}
+
+      {/* 5-step free-jump navigation rail */}
+      <nav
+        aria-label="Drafting steps"
+        className="flex gap-2 overflow-x-auto rounded-2xl border border-line bg-white/80 p-1.5 backdrop-blur-md"
+      >
+        {WIZARD_STEPS.map((step, idx) => {
+          const isCurrent = idx === stepIndex;
+          const isDone = stepComplete[idx];
+          return (
+            <button
+              key={step.id}
+              type="button"
+              onClick={() => {
+                setError("");
+                setStepIndex(idx);
+              }}
+              className={cn(
+                "flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-all",
+                isCurrent
+                  ? "bg-ink text-white shadow-xs"
+                  : "text-ink-muted hover:bg-stone hover:text-ink",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold",
+                  isCurrent
+                    ? "bg-white/20 text-white"
+                    : isDone
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-stone text-ink-muted",
+                )}
+              >
+                {isDone && !isCurrent ? <Check size={11} /> : idx + 1}
+              </span>
+              <span>{step.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Active step panel */}
+      {currentStep.id === "basics" && (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+          <PropertyBasicsSection
+            form={form}
+            onUpdate={updateForm}
+            headlineClues={headlineClues}
+            onApplyHeadlineClues={applyHeadlineClues}
+            onListingTypeChange={handleListingTypeChange}
+            onPropertyTypeChange={handlePropertyTypeChange}
+          />
+          <div className="lg:sticky lg:top-24">
+            <PropertyBasicsLivePreview form={form} />
+          </div>
+        </div>
+      )}
+
+      {currentStep.id === "location" && (
+        <GlassBentoCard title="2. Nigerian Location">
+          <PropertyLocationPicker form={form} onUpdate={updateForm} />
+        </GlassBentoCard>
+      )}
+
+      {currentStep.id === "pricing" && (
+        <PropertyPricingSection form={form} onUpdate={updateForm} />
+      )}
+
+      {currentStep.id === "space_media" && (
+        <PropertySpecsMediaSection
+          form={form}
+          onUpdate={updateForm}
+          inferenceMeta={inferenceMeta}
+          onApplyInferred={applyInferredDefaults}
+          onResetRooms={resetRoomsToZero}
+          onBedroomsChange={handleBedroomsChange}
+        />
+      )}
+
+      {currentStep.id === "title_review" && (
+        <PropertyTitlePartnersSection
+          form={form}
+          onUpdate={updateForm}
+          readinessItems={readinessItems}
+          onJumpToStep={(idx) => setStepIndex(idx)}
+        />
+      )}
+
+      {/* Sticky bottom navigation bar */}
+      <div className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white/95 px-4 py-3 shadow-elevated backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={stepIndex === 0}
+            onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-stone disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ChevronLeft size={14} /> Back
+          </button>
+          <span className="text-xs font-medium text-ink-muted">
+            Step {stepIndex + 1} of {WIZARD_STEPS.length}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone disabled:opacity-50"
+          >
+            <Save size={13} /> Save Draft
+          </button>
+
+          {nextStep ? (
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setStepIndex((i) => Math.min(WIZARD_STEPS.length - 1, i + 1));
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-brand px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-brand-hover"
+            >
+              Next: {nextStep.label} <ChevronRight size={14} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void persist(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+            >
+              <Send size={13} /> Submit for Review
+            </button>
+          )}
+        </div>
+      </div>
     </form>
   );
 }

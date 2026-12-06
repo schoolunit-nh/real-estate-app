@@ -74,15 +74,14 @@ export function RegisterPage() {
   return (
     <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-lg flex-col justify-center px-4 py-12">
       <div className="surface-elevated rounded-3xl bg-white p-7">
-        <div className="mb-5 flex items-center gap-3">
+        <div className="mb-5 flex flex-col items-center gap-3">
           <JajaRentMark size={40} className="shrink-0" />
           <div>
             <h1 className="font-display text-xl font-semibold tracking-tight text-ink">
-              Create your JajaRent account
+              Create your account
+              {/* JajaRent  */}
+
             </h1>
-            <p className="text-xs text-ink-muted">
-              Choose how you&apos;ll use JajaRent - takes less than a minute
-            </p>
           </div>
         </div>
 

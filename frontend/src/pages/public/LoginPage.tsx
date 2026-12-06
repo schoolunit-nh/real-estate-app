@@ -43,15 +43,13 @@ export function LoginPage() {
   return (
     <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-md flex-col justify-center px-4 py-12">
       <div className="surface-elevated rounded-3xl bg-white p-7">
-        <div className="mb-5 flex items-center gap-3">
+        <div className="mb-5 flex flex-col items-center jutify-center gap-3">
           <JajaRentMark size={40} className="shrink-0" />
           <div>
             <h1 className="font-display text-xl font-semibold tracking-tight text-ink">
-              Sign in to JajaRent
+              Sign in
+              {/* to JajaRent */}
             </h1>
-            <p className="text-xs text-ink-muted">
-              Access your saved homes, viewings, or partner studio
-            </p>
           </div>
         </div>
 

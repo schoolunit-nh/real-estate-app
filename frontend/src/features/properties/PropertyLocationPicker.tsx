@@ -2,11 +2,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Crosshair, LocateFixed, MapPin, Navigation, Search, Sparkles, X } from "lucide-react";
+import {
+  Check,
+  Crosshair,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { Combobox, type ComboboxOption } from "../../components/ui";
 import { useCatalog } from "../../hooks/useCatalog";
 import { catalogApi, type PlaceSuggestion } from "../../lib/api";
 import { cn } from "../../lib/format";
+import {
+  MAPBOX_STANDARD_STYLE,
+  getMapboxLightPreset,
+  getMapboxToken,
+  loadMapboxGl,
+  resolveConfiguredMapProvider,
+  type MapboxGlNamespace,
+  type MapboxMapInstance,
+  type MapboxMarkerInstance,
+} from "../../lib/mapbox";
 import type { PropertyPayload } from "../../types";
 
 interface PropertyLocationPickerProps {
@@ -14,7 +34,27 @@ interface PropertyLocationPickerProps {
   onUpdate: (patch: Partial<PropertyPayload>) => void;
 }
 
+interface DetectedPinPlace {
+  label: string;
+  state: string;
+  city: string | null;
+  area: string | null;
+  address: string | null;
+  source: string;
+}
+
 const NIGERIA_CENTER: [number, number] = [9.0765, 7.3986];
+const HOUSE_PREFIX_RE = /^(?:plot|no\.?|number|house|flat|block)?\s*\d+[a-z]?(?:\/\d+)?[\s,.-]+/i;
+
+function createPinElement(): HTMLDivElement {
+  const el = document.createElement("div");
+  el.style.cssText =
+    "width:28px;height:28px;border-radius:999px;background:#023A2F;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,0.32);display:flex;align-items:center;justify-content:center;cursor:grab;";
+  const dot = document.createElement("div");
+  dot.style.cssText = "width:8px;height:8px;border-radius:999px;background:#FE9A4E;";
+  el.appendChild(dot);
+  return el;
+}
 
 function createPinIcon() {
   return L.divIcon({
@@ -25,6 +65,12 @@ function createPinIcon() {
   });
 }
 
+function getZoomForPlace(item: Pick<PlaceSuggestion, "level" | "address">): number {
+  if (item.level === "state") return 8;
+  if (item.address || item.level === "street" || item.level === "place") return 16;
+  return 13;
+}
+
 export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPickerProps) {
   const { catalog } = useCatalog();
 
@@ -32,6 +78,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResults, setSearchResults] = useState<PlaceSuggestion[]>([]);
   const [searching, setSearching] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(0);
 
   const [areaOpen, setAreaOpen] = useState(false);
   const [remoteAreaSuggestions, setRemoteAreaSuggestions] = useState<PlaceSuggestion[]>([]);
@@ -40,8 +87,11 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
   const [locatingGps, setLocatingGps] = useState(false);
   const [locatingAddress, setLocatingAddress] = useState(false);
   const [reversingPin, setReversingPin] = useState(false);
+  const [autoFillFromPin, setAutoFillFromPin] = useState(true);
+  const [pinDetected, setPinDetected] = useState<DetectedPinPlace | null>(null);
   const [statusNote, setStatusNote] = useState("");
   const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [mapReadyTick, setMapReadyTick] = useState(0);
 
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -54,12 +104,21 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  const mapboxMapRef = useRef<MapboxMapInstance | null>(null);
+  const mapboxMarkerRef = useRef<MapboxMarkerInstance | null>(null);
+  const mapboxLibRef = useRef<MapboxGlNamespace | null>(null);
   const fromMapInteractionRef = useRef(false);
-  const userZoomedRef = useRef(false);
-  const programmaticMoveRef = useRef(false);
   const pendingTargetZoomRef = useRef<number | null>(null);
+
+  const searchReqIdRef = useRef(0);
+  const reverseReqIdRef = useRef(0);
+
+  const formRef = useRef(form);
+  formRef.current = form;
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
+  const autoFillFromPinRef = useRef(autoFillFromPin);
+  autoFillFromPinRef.current = autoFillFromPin;
 
   const canonicalizeState = useCallback(
     (rawState?: string | null): string => {
@@ -135,6 +194,104 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
     return localStateAreas.filter((item) => item.area.toLowerCase().includes(q)).slice(0, 10);
   }, [form.area, localStateAreas]);
 
+  const applyDetectedToForm = useCallback(
+    (detected: DetectedPinPlace, fillAll: boolean) => {
+      const current = formRef.current;
+      const patch: Partial<PropertyPayload> = {};
+      const canonState = canonicalizeState(detected.state);
+      if (canonState && (fillAll || !current.state.trim())) {
+        patch.state = canonState;
+      }
+      if (detected.area && (fillAll || !current.area.trim())) {
+        patch.area = detected.area;
+      }
+      const nextCity = detected.city || detected.area || "";
+      if (nextCity && (fillAll || !current.city.trim())) {
+        patch.city = nextCity;
+      }
+      if (detected.address && (fillAll || !current.address.trim())) {
+        patch.address = detected.address;
+      }
+      if (Object.keys(patch).length > 0) {
+        onUpdateRef.current(patch);
+      }
+    },
+    [canonicalizeState],
+  );
+
+  const resolvePinAddress = useCallback(
+    async (
+      lat: number,
+      lng: number,
+      options: { autoFill: boolean; fillAll: boolean; preserveZoom?: boolean },
+    ) => {
+      const reqId = ++reverseReqIdRef.current;
+      setReversingPin(true);
+      try {
+        const res = await catalogApi.reverseGeocode(lat, lng);
+        if (reqId !== reverseReqIdRef.current) return;
+
+        let detected: DetectedPinPlace | null = null;
+        if (res.place) {
+          const p = res.place;
+          detected = {
+            label: p.label,
+            state: canonicalizeState(p.state) || p.state,
+            city: p.city ?? null,
+            area: p.area ?? null,
+            address: p.address ?? null,
+            source: p.source,
+          };
+        } else {
+          const near = await catalogApi.nearestArea(lat, lng);
+          if (reqId !== reverseReqIdRef.current) return;
+          if (near.match) {
+            detected = {
+              label: `${near.match.area}, ${near.match.state}`,
+              state: near.match.state,
+              city: near.match.city,
+              area: near.match.area,
+              address: null,
+              source: "local",
+            };
+          }
+        }
+
+        if (!detected) {
+          setPinDetected(null);
+          setStatusNote("Coordinates pinned. Enter state, area, and street manually.");
+          return;
+        }
+
+        setPinDetected(detected);
+        if (options.autoFill) {
+          applyDetectedToForm(detected, options.fillAll);
+          if (detected.address) {
+            setStatusNote(`Filled from map: ${detected.label}`);
+          } else {
+            setStatusNote(
+              "Area filled from map (street name unavailable on OSM here — type street manually).",
+            );
+          }
+        } else {
+          setStatusNote(`Pin detected: ${detected.label}`);
+        }
+      } catch {
+        if (reqId === reverseReqIdRef.current) {
+          setStatusNote("Coordinates pinned.");
+        }
+      } finally {
+        if (reqId === reverseReqIdRef.current) {
+          setReversingPin(false);
+        }
+      }
+    },
+    [applyDetectedToForm, canonicalizeState],
+  );
+
+  const resolvePinAddressRef = useRef(resolvePinAddress);
+  resolvePinAddressRef.current = resolvePinAddress;
+
   // Position & outside-click listener for primary all-Nigeria search dropdown
   useEffect(() => {
     if (!searchOpen) return;
@@ -181,26 +338,33 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
     const q = searchQuery.trim();
     if (!searchOpen) return;
     if (q.length < 2) {
+      searchReqIdRef.current += 1;
       setSearchResults([]);
       setSearching(false);
+      setActiveSearchIndex(0);
       return;
     }
-    let active = true;
+
+    const reqId = ++searchReqIdRef.current;
+    setSearching(true);
     const timer = window.setTimeout(() => {
-      setSearching(true);
       catalogApi
         .searchPlaces(q, 8)
         .then((res) => {
-          if (active) setSearchResults(res.places);
+          if (reqId === searchReqIdRef.current) {
+            setSearchResults(res.places);
+            setActiveSearchIndex(0);
+          }
         })
         .catch(() => { })
         .finally(() => {
-          if (active) setSearching(false);
+          if (reqId === searchReqIdRef.current) {
+            setSearching(false);
+          }
         });
     }, 220);
 
     return () => {
-      active = false;
       window.clearTimeout(timer);
     };
   }, [searchOpen, searchQuery]);
@@ -227,76 +391,214 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
     };
   }, [areaOpen, form.area, form.state]);
 
-  // Initialize Leaflet map ONCE on mount
+  // Initialize map (Mapbox Standard Dusk with automatic Leaflet + OSM fallback) ONCE on mount
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current) return;
+    if (!container || mapRef.current || mapboxMapRef.current) return;
 
+    let cancelled = false;
+    const initialForm = formRef.current;
     const hasInitialCoords =
-      typeof form.latitude === "number" && typeof form.longitude === "number";
-    const initialCenter: [number, number] = hasInitialCoords
-      ? [form.latitude as number, form.longitude as number]
-      : NIGERIA_CENTER;
-    const initialZoom = hasInitialCoords ? 11 : 6;
+      typeof initialForm.latitude === "number" && typeof initialForm.longitude === "number";
+    const initialLat = hasInitialCoords ? (initialForm.latitude as number) : NIGERIA_CENTER[0];
+    const initialLng = hasInitialCoords ? (initialForm.longitude as number) : NIGERIA_CENTER[1];
+    const initialLeafletZoom = hasInitialCoords ? 13 : 6;
 
-    const provider = (import.meta.env.VITE_MAP_PROVIDER ?? "osm").toLowerCase();
-    const mapboxToken = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined;
-    const useMapbox = provider === "mapbox" && Boolean(mapboxToken);
+    const initLeafletOsm = () => {
+      if (cancelled || !mapContainerRef.current || mapRef.current) return;
+      mapContainerRef.current.innerHTML = "";
+      const map = L.map(mapContainerRef.current, {
+        center: [initialLat, initialLng],
+        zoom: initialLeafletZoom,
+        scrollWheelZoom: true,
+        wheelDebounceTime: 40,
+        wheelPxPerZoomLevel: 60,
+      });
+      mapRef.current = map;
 
-    const tileUrl = useMapbox
-      ? `https://api.mapbox.com/styles/v1/mapbox/light-v11/tiles/{z}/{x}/{y}?access_token=${mapboxToken}`
-      : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-    const attribution = useMapbox
-      ? "&copy; Mapbox &copy; OpenStreetMap"
-      : "&copy; OpenStreetMap contributors";
+      let tileErrors = 0;
+      const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 18,
+      });
+      tiles.on("tileerror", () => {
+        tileErrors += 1;
+        if (tileErrors >= 4) {
+          setMapUnavailable(true);
+        }
+      });
+      tiles.addTo(map);
 
-    const map = L.map(container, {
-      center: initialCenter,
-      zoom: initialZoom,
-      scrollWheelZoom: true,
-      wheelDebounceTime: 40,
-      wheelPxPerZoomLevel: 60,
-    });
-    mapRef.current = map;
+      map.on("click", (evt: L.LeafletMouseEvent) => {
+        const lat = Number(evt.latlng.lat.toFixed(6));
+        const lng = Number(evt.latlng.lng.toFixed(6));
+        fromMapInteractionRef.current = true;
+        onUpdateRef.current({ latitude: lat, longitude: lng });
+        void resolvePinAddressRef.current(lat, lng, {
+          autoFill: autoFillFromPinRef.current,
+          fillAll: true,
+          preserveZoom: true,
+        });
+      });
 
-    let tileErrors = 0;
-    const tiles = L.tileLayer(tileUrl, { attribution, maxZoom: 18 });
-    tiles.on("tileerror", () => {
-      tileErrors += 1;
-      if (tileErrors >= 4) {
-        setMapUnavailable(true);
-      }
-    });
-    tiles.addTo(map);
+      setMapReadyTick((t) => t + 1);
+    };
 
-    map.on("zoomstart", () => {
-      if (!programmaticMoveRef.current) {
-        userZoomedRef.current = true;
-      }
-    });
+    const provider = resolveConfiguredMapProvider();
+    const token = getMapboxToken();
 
-    map.on("click", (evt: L.LeafletMouseEvent) => {
-      const lat = Number(evt.latlng.lat.toFixed(6));
-      const lng = Number(evt.latlng.lng.toFixed(6));
-      fromMapInteractionRef.current = true;
-      onUpdateRef.current({ latitude: lat, longitude: lng });
-    });
+    if (provider === "mapbox" && token) {
+      loadMapboxGl()
+        .then((mapboxgl) => {
+          if (cancelled || !mapContainerRef.current) return;
+          const preset = getMapboxLightPreset();
+          mapboxgl.accessToken = token;
+          mapboxLibRef.current = mapboxgl;
+
+          const mbMap = new mapboxgl.Map({
+            container: mapContainerRef.current,
+            style: MAPBOX_STANDARD_STYLE,
+            config: {
+              basemap: {
+                lightPreset: preset,
+              },
+            },
+            center: [initialLng, initialLat],
+            zoom: hasInitialCoords ? 12 : 5,
+          });
+          mapboxMapRef.current = mbMap;
+          mbMap.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
+
+          let loaded = false;
+          mbMap.on("load", () => {
+            loaded = true;
+          });
+          mbMap.on("style.load", () => {
+            try {
+              mbMap.setConfigProperty?.("basemap", "lightPreset", preset);
+            } catch {
+              // Ignore if style config is already applied
+            }
+          });
+          mbMap.on("error", (evt) => {
+            const status = evt.error?.status;
+            const msg = (evt.error?.message || "").toLowerCase();
+            const isAuthOrStyleFailure =
+              status === 401 ||
+              status === 403 ||
+              msg.includes("unauthorized") ||
+              msg.includes("access token");
+            if (!cancelled && (!loaded || isAuthOrStyleFailure)) {
+              mapboxMarkerRef.current?.remove();
+              mapboxMarkerRef.current = null;
+              mapboxMapRef.current?.remove();
+              mapboxMapRef.current = null;
+              initLeafletOsm();
+            }
+          });
+
+          mbMap.on("click", (evt) => {
+            if (!evt.lngLat) return;
+            const lat = Number(evt.lngLat.lat.toFixed(6));
+            const lng = Number(evt.lngLat.lng.toFixed(6));
+            fromMapInteractionRef.current = true;
+            onUpdateRef.current({ latitude: lat, longitude: lng });
+            void resolvePinAddressRef.current(lat, lng, {
+              autoFill: autoFillFromPinRef.current,
+              fillAll: true,
+              preserveZoom: true,
+            });
+          });
+
+          setMapReadyTick((t) => t + 1);
+        })
+        .catch(() => {
+          if (!cancelled) initLeafletOsm();
+        });
+    } else {
+      initLeafletOsm();
+    }
 
     return () => {
+      cancelled = true;
+      mapboxMarkerRef.current?.remove();
+      mapboxMarkerRef.current = null;
+      mapboxMapRef.current?.remove();
+      mapboxMapRef.current = null;
+      mapboxLibRef.current = null;
+
       markerRef.current?.remove();
       markerRef.current = null;
-      map.remove();
+      mapRef.current?.remove();
       mapRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Sync marker position & view when coordinates update
   useEffect(() => {
+    const hasCoords = typeof form.latitude === "number" && typeof form.longitude === "number";
+
+    const mbMap = mapboxMapRef.current;
+    const mapboxgl = mapboxLibRef.current;
+    if (mbMap && mapboxgl) {
+      if (!hasCoords) {
+        if (mapboxMarkerRef.current) {
+          mapboxMarkerRef.current.remove();
+          mapboxMarkerRef.current = null;
+        }
+        return;
+      }
+
+      const lat = form.latitude as number;
+      const lng = form.longitude as number;
+
+      if (!mapboxMarkerRef.current) {
+        const marker = new mapboxgl.Marker({
+          element: createPinElement(),
+          draggable: true,
+        })
+          .setLngLat([lng, lat])
+          .addTo(mbMap);
+        marker.on("dragend", () => {
+          const pos = marker.getLngLat();
+          const nextLat = Number(pos.lat.toFixed(6));
+          const nextLng = Number(pos.lng.toFixed(6));
+          fromMapInteractionRef.current = true;
+          onUpdateRef.current({
+            latitude: nextLat,
+            longitude: nextLng,
+          });
+          void resolvePinAddressRef.current(nextLat, nextLng, {
+            autoFill: autoFillFromPinRef.current,
+            fillAll: true,
+            preserveZoom: true,
+          });
+        });
+        mapboxMarkerRef.current = marker;
+      } else {
+        mapboxMarkerRef.current.setLngLat([lng, lat]);
+      }
+
+      if (fromMapInteractionRef.current) {
+        fromMapInteractionRef.current = false;
+        pendingTargetZoomRef.current = null;
+        return;
+      }
+
+      const requestedZoom = pendingTargetZoomRef.current;
+      pendingTargetZoomRef.current = null;
+
+      if (requestedZoom !== null) {
+        mbMap.easeTo({ center: [lng, lat], zoom: Math.max(1, requestedZoom - 1), duration: 500 });
+      } else {
+        mbMap.easeTo({ center: [lng, lat], duration: 400 });
+      }
+      return;
+    }
+
     const map = mapRef.current;
     if (!map) return;
 
-    const hasCoords = typeof form.latitude === "number" && typeof form.longitude === "number";
     if (!hasCoords) {
       if (markerRef.current) {
         markerRef.current.remove();
@@ -315,10 +617,17 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
       }).addTo(map);
       marker.on("dragend", () => {
         const pos = marker.getLatLng();
+        const nextLat = Number(pos.lat.toFixed(6));
+        const nextLng = Number(pos.lng.toFixed(6));
         fromMapInteractionRef.current = true;
         onUpdateRef.current({
-          latitude: Number(pos.lat.toFixed(6)),
-          longitude: Number(pos.lng.toFixed(6)),
+          latitude: nextLat,
+          longitude: nextLng,
+        });
+        void resolvePinAddressRef.current(nextLat, nextLng, {
+          autoFill: autoFillFromPinRef.current,
+          fillAll: true,
+          preserveZoom: true,
         });
       });
       markerRef.current = marker;
@@ -335,87 +644,59 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
     const requestedZoom = pendingTargetZoomRef.current;
     pendingTargetZoomRef.current = null;
 
-    if (!userZoomedRef.current && map.getZoom() <= 7 && requestedZoom !== null) {
-      programmaticMoveRef.current = true;
+    if (requestedZoom !== null) {
       map.setView([lat, lng], requestedZoom, { animate: true });
-      programmaticMoveRef.current = false;
     } else {
       map.panTo([lat, lng], { animate: true });
     }
-  }, [form.latitude, form.longitude]);
+  }, [form.latitude, form.longitude, mapReadyTick]);
 
   function applyPlaceSuggestion(item: PlaceSuggestion) {
-    const nextState = canonicalizeState(item.state) || form.state;
+    const current = formRef.current;
+    const nextState = canonicalizeState(item.state) || current.state;
     const nextArea =
-      item.level === "state" ? "" : (item.area || item.name || "").trim();
+      item.level === "state" ? "" : (item.area || (item.address ? "" : item.name) || "").trim();
     const nextCity =
       (item.city || "").trim() ||
       (item.level !== "state" ? nextArea : "") ||
       "";
-    pendingTargetZoomRef.current = item.level === "state" ? 8 : 10;
+    pendingTargetZoomRef.current = getZoomForPlace(item);
+    const hasCoords = typeof item.latitude === "number" && typeof item.longitude === "number";
+
     const patch: Partial<PropertyPayload> = {
       state: nextState,
       city: nextCity,
       area: nextArea,
-      latitude: typeof item.latitude === "number" ? item.latitude : null,
-      longitude: typeof item.longitude === "number" ? item.longitude : null,
+      latitude: hasCoords ? item.latitude! : null,
+      longitude: hasCoords ? item.longitude! : null,
     };
-    if (item.address && !form.address.trim()) {
-      patch.address = item.address;
-    } else if (item.address && item.level === "place") {
+    if (item.address) {
       patch.address = item.address;
     }
+
     onUpdate(patch);
     setSearchQuery(item.label);
     setSearchOpen(false);
     setStatusNote(`Selected ${item.label}`);
-  }
 
-  async function applyCoordinatesAndReverse(lat: number, lng: number, fillAll: boolean) {
-    pendingTargetZoomRef.current = 10;
-    try {
-      const res = await catalogApi.reverseGeocode(lat, lng);
-      if (res.place) {
-        const p = res.place;
-        const canonState = canonicalizeState(p.state);
-        const patch: Partial<PropertyPayload> = {
-          latitude: Number(lat.toFixed(6)),
-          longitude: Number(lng.toFixed(6)),
-        };
-        if (canonState && (fillAll || !form.state.trim())) {
-          patch.state = canonState;
-        }
-        if (p.area && (fillAll || !form.area.trim())) {
-          patch.area = p.area;
-        }
-        if ((p.city || p.area) && (fillAll || !form.city.trim())) {
-          patch.city = p.city || p.area || "";
-        }
-        if (p.address && (fillAll || !form.address.trim())) {
-          patch.address = p.address;
-        }
-        onUpdate(patch);
-        setSearchQuery(p.label);
-        setStatusNote(`Pinned location: ${p.label}`);
-        return;
-      }
-      const near = await catalogApi.nearestArea(lat, lng);
-      if (near.match) {
-        onUpdate({
-          state: fillAll || !form.state.trim() ? near.match.state : form.state,
-          city: fillAll || !form.city.trim() ? near.match.city : form.city,
-          area: fillAll || !form.area.trim() ? near.match.area : form.area,
-          latitude: Number(lat.toFixed(6)),
-          longitude: Number(lng.toFixed(6)),
+    if (hasCoords) {
+      const detected: DetectedPinPlace = {
+        label: item.label,
+        state: nextState,
+        city: nextCity || null,
+        area: nextArea || null,
+        address: item.address ?? null,
+        source: item.source,
+      };
+      setPinDetected(detected);
+      if (item.level !== "state" && (!nextArea || !nextCity)) {
+        void resolvePinAddress(item.latitude!, item.longitude!, {
+          autoFill: true,
+          fillAll: false,
         });
-        setStatusNote(`Pinned near ${near.match.area}, ${near.match.state}`);
       }
-    } catch {
-      onUpdate({
-        latitude: Number(lat.toFixed(6)),
-        longitude: Number(lng.toFixed(6)),
-      });
-      setStatusNote("Coordinates pinned.");
+    } else {
+      setPinDetected(null);
     }
   }
 
@@ -429,8 +710,12 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
-          await applyCoordinatesAndReverse(pos.coords.latitude, pos.coords.longitude, true);
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          pendingTargetZoomRef.current = 15;
+          onUpdateRef.current({ latitude: lat, longitude: lng });
           setSearchOpen(false);
+          await resolvePinAddress(lat, lng, { autoFill: true, fillAll: true });
         } finally {
           setLocatingGps(false);
         }
@@ -444,47 +729,126 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
   }
 
   async function handleLocateAddressOnMap() {
-    const queryParts = [form.address, form.area, form.city, form.state]
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (queryParts.length === 0) {
+    const current = formRef.current;
+    const addr = current.address.trim();
+    const area = current.area.trim();
+    const city = current.city.trim();
+    const state = current.state.trim();
+
+    const baseParts = [addr, area, city, state].filter(Boolean);
+    if (baseParts.length === 0) {
       setStatusNote("Enter a street address, area, or state first.");
       return;
     }
+
+    const candidates: Array<{ query: string; fallbackKind: "exact" | "street" | "area" }> = [
+      { query: baseParts.join(", "), fallbackKind: "exact" },
+    ];
+    const strippedStreet = addr.replace(HOUSE_PREFIX_RE, "").trim();
+    if (addr && strippedStreet && strippedStreet !== addr) {
+      candidates.push({
+        query: [strippedStreet, area, city, state].filter(Boolean).join(", "),
+        fallbackKind: "street",
+      });
+    }
+    const areaParts = [area, city, state].filter(Boolean);
+    if (addr && areaParts.length > 0) {
+      candidates.push({
+        query: areaParts.join(", "),
+        fallbackKind: "area",
+      });
+    }
+
     setLocatingAddress(true);
     setStatusNote("");
     try {
-      const res = await catalogApi.searchPlaces(
-        queryParts.join(", "),
-        1,
-        form.state.trim() || undefined,
-      );
-      const top = res.places[0];
-      if (top && typeof top.latitude === "number" && typeof top.longitude === "number") {
-        pendingTargetZoomRef.current = 10;
-        onUpdate({
-          latitude: top.latitude,
-          longitude: top.longitude,
-          state: form.state.trim() || canonicalizeState(top.state),
-        });
-        setStatusNote(`Map pinned to ${top.label}`);
+      let matched: PlaceSuggestion | null = null;
+      let matchedKind: "exact" | "street" | "area" = "exact";
+
+      for (const candidate of candidates) {
+        const res = await catalogApi.searchPlaces(
+          candidate.query,
+          3,
+          state || undefined,
+        );
+        const hit = res.places.find(
+          (p) => typeof p.latitude === "number" && typeof p.longitude === "number",
+        );
+        if (hit) {
+          matched = hit;
+          matchedKind = candidate.fallbackKind;
+          break;
+        }
+      }
+
+      if (!matched || typeof matched.latitude !== "number" || typeof matched.longitude !== "number") {
+        setStatusNote(
+          "Could not auto-locate street — click directly on the map to drop the pin.",
+        );
+        return;
+      }
+
+      const lat = Number(matched.latitude.toFixed(6));
+      const lng = Number(matched.longitude.toFixed(6));
+      pendingTargetZoomRef.current = getZoomForPlace(matched);
+
+      const canonState = canonicalizeState(matched.state);
+      const nextState = state || canonState;
+      const nextArea = area || (matched.area || (matched.address ? "" : matched.name) || "").trim();
+      const nextCity = city || (matched.city || "").trim() || nextArea;
+      const nextAddress = addr || (matched.address || "").trim();
+
+      const patch: Partial<PropertyPayload> = {
+        latitude: lat,
+        longitude: lng,
+      };
+      if (!state && nextState) patch.state = nextState;
+      if (!area && nextArea) patch.area = nextArea;
+      if (!city && nextCity) patch.city = nextCity;
+      if (!addr && nextAddress) patch.address = nextAddress;
+      onUpdate(patch);
+
+      setPinDetected({
+        label: matched.label,
+        state: nextState || matched.state,
+        city: nextCity || matched.city || null,
+        area: nextArea || matched.area || null,
+        address: matched.address ?? null,
+        source: matched.source,
+      });
+
+      if (!nextArea || !nextCity || !nextState) {
+        await resolvePinAddress(lat, lng, { autoFill: true, fillAll: false });
+      }
+
+      if (matchedKind === "exact") {
+        setStatusNote(`Pinned to ${matched.label}`);
       } else {
-        setStatusNote("Could not auto-locate street - click directly on the map to drop the pin.");
+        setStatusNote(
+          `Exact house number not in OpenStreetMap — pinned to ${matched.label}. Drag pin to fine-tune.`,
+        );
       }
     } catch {
-      setStatusNote("Could not resolve street right now - click the map to drop a pin.");
+      setStatusNote("Could not resolve street right now — click the map to drop a pin.");
     } finally {
       setLocatingAddress(false);
     }
   }
 
-  async function handleFillDetailsFromPin() {
-    if (typeof form.latitude !== "number" || typeof form.longitude !== "number") return;
-    setReversingPin(true);
-    try {
-      await applyCoordinatesAndReverse(form.latitude, form.longitude, true);
-    } finally {
-      setReversingPin(false);
+  function handleApplyPinDetails() {
+    if (!pinDetected) {
+      if (typeof form.latitude === "number" && typeof form.longitude === "number") {
+        void resolvePinAddress(form.latitude, form.longitude, { autoFill: true, fillAll: true });
+      }
+      return;
+    }
+    applyDetectedToForm(pinDetected, true);
+    if (pinDetected.address) {
+      setStatusNote(`Applied ${pinDetected.label} to fields`);
+    } else {
+      setStatusNote(
+        "Applied area & state from pin (no OSM street name here — enter street manually).",
+      );
     }
   }
 
@@ -503,14 +867,37 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
   }, [catalog.searchable_locations]);
 
   const isTypingSearch = searchQuery.trim().length >= 2;
+  const activeDropdownItems = isTypingSearch ? searchResults : defaultPopularPlaces;
+  const hasCoords = typeof form.latitude === "number" && typeof form.longitude === "number";
+
+  const pinDiffersFromForm = useMemo(() => {
+    if (!pinDetected) return false;
+    const norm = (v?: string | null) => (v ?? "").trim().toLowerCase();
+    if (pinDetected.state && norm(pinDetected.state) !== norm(form.state)) return true;
+    if (pinDetected.area && norm(pinDetected.area) !== norm(form.area)) return true;
+    if (pinDetected.city && norm(pinDetected.city) !== norm(form.city)) return true;
+    if (pinDetected.address && norm(pinDetected.address) !== norm(form.address)) return true;
+    return false;
+  }, [form.address, form.area, form.city, form.state, pinDetected]);
 
   return (
     <div className="space-y-4">
       {/* Primary All-Nigeria Search Box */}
       <div ref={searchContainerRef} className="space-y-1.5">
-        <span className="block text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-          Search Any Nigerian Location
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="block text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+            Search Any Nigerian Location
+          </span>
+          <button
+            type="button"
+            onClick={handleUseCurrentLocation}
+            disabled={locatingGps}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted transition-colors hover:text-ink disabled:opacity-50"
+          >
+            <LocateFixed size={12} />
+            {locatingGps ? "Detecting GPS..." : "Use GPS"}
+          </button>
+        </div>
         <div className="flex items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5 transition-colors focus-within:border-ink">
           <Search size={14} className="shrink-0 text-ink-faint" />
           <input
@@ -522,9 +909,23 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
               setSearchOpen(true);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && searchOpen && searchResults.length > 0) {
+              if (!searchOpen) return;
+              if (e.key === "ArrowDown") {
                 e.preventDefault();
-                applyPlaceSuggestion(searchResults[0]);
+                setActiveSearchIndex((prev) =>
+                  Math.min(prev + 1, Math.max(activeDropdownItems.length - 1, 0)),
+                );
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setActiveSearchIndex((prev) => Math.max(prev - 1, 0));
+              } else if (e.key === "Enter" && activeDropdownItems.length > 0) {
+                e.preventDefault();
+                const picked =
+                  activeDropdownItems[activeSearchIndex] ?? activeDropdownItems[0];
+                if (picked) applyPlaceSuggestion(picked);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setSearchOpen(false);
               }
             }}
             placeholder="Search any Nigerian street, estate, area, LGA, or state..."
@@ -537,6 +938,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
               onClick={() => {
                 setSearchQuery("");
                 setSearchResults([]);
+                setActiveSearchIndex(0);
               }}
               className="rounded-full p-1 text-ink-faint hover:bg-stone hover:text-ink"
             >
@@ -573,7 +975,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
                   {locatingGps ? "Detecting current location..." : "Use my current location"}
                 </p>
                 <p className="text-[11px] text-ink-muted">
-                  Auto-fill state, area, and map pin via GPS
+                  Auto-fill state, area, street, and map pin via GPS
                 </p>
               </div>
             </button>
@@ -589,49 +991,66 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
               <div className="max-h-60 overflow-y-auto">
                 {isTypingSearch ? (
                   searchResults.length > 0 ? (
-                    searchResults.map((item) => (
-                      <button
-                        key={`${item.source}-${item.label}`}
-                        type="button"
-                        onClick={() => applyPlaceSuggestion(item)}
-                        className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors hover:bg-stone"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <MapPin size={13} className="shrink-0 text-ink-muted" />
-                          <span className="min-w-0">
-                            <strong className="block truncate font-medium text-ink">
-                              {item.label}
-                            </strong>
-                            <span className="block text-[11px] text-ink-faint capitalize">
-                              {item.level}
-                              {item.city && item.city !== item.name ? ` · ${item.city}` : ""}
+                    searchResults.map((item, idx) => {
+                      const subParts = [
+                        item.address && item.address !== item.name ? item.address : null,
+                        item.area && item.area !== item.name ? item.area : null,
+                        item.city && item.city !== item.name && item.city !== item.area
+                          ? item.city
+                          : null,
+                      ].filter(Boolean);
+                      return (
+                        <button
+                          key={`${item.source}-${item.label}-${item.address ?? ""}-${idx}`}
+                          type="button"
+                          onMouseEnter={() => setActiveSearchIndex(idx)}
+                          onClick={() => applyPlaceSuggestion(item)}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors",
+                            idx === activeSearchIndex ? "bg-stone" : "hover:bg-stone/70",
+                          )}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <MapPin size={13} className="shrink-0 text-ink-muted" />
+                            <span className="min-w-0">
+                              <strong className="block truncate font-medium text-ink">
+                                {item.label}
+                              </strong>
+                              <span className="block truncate text-[11px] text-ink-faint capitalize">
+                                {item.level}
+                                {subParts.length > 0 ? ` · ${subParts.join(" · ")}` : ""}
+                              </span>
                             </span>
                           </span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1.5">
-                          <span className="rounded-full bg-stone px-2 py-0.5 text-[10px] font-medium uppercase text-ink-muted">
-                            {item.level}
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            <span className="rounded-full bg-stone px-2 py-0.5 text-[10px] font-medium uppercase text-ink-muted">
+                              {item.level}
+                            </span>
+                            {typeof item.latitude === "number" && (
+                              <Crosshair size={12} className="text-emerald-700" />
+                            )}
                           </span>
-                          {typeof item.latitude === "number" && (
-                            <Crosshair size={12} className="text-emerald-700" />
-                          )}
-                        </span>
-                      </button>
-                    ))
+                        </button>
+                      );
+                    })
                   ) : (
                     <p className="px-3 py-3 text-xs text-ink-muted">
                       {searching
                         ? "Searching states, LGAs, estates & streets..."
-                        : "No matches yet - keep typing or enter custom fields below."}
+                        : "No matches found — enter fields below or click directly on the map."}
                     </p>
                   )
                 ) : (
-                  defaultPopularPlaces.map((item) => (
+                  defaultPopularPlaces.map((item, idx) => (
                     <button
                       key={`${item.level}-${item.label}`}
                       type="button"
+                      onMouseEnter={() => setActiveSearchIndex(idx)}
                       onClick={() => applyPlaceSuggestion(item)}
-                      className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors hover:bg-stone"
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors",
+                        idx === activeSearchIndex ? "bg-stone" : "hover:bg-stone/70",
+                      )}
                     >
                       <span className="flex items-center gap-2">
                         <MapPin size={13} className="shrink-0 text-ink-muted" />
@@ -663,6 +1082,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
               latitude: null,
               longitude: null,
             });
+            setPinDetected(null);
             if (v) {
               catalogApi
                 .searchPlaces(v, 1, v)
@@ -755,7 +1175,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
                         typeof match.latitude === "number" &&
                         typeof match.longitude === "number"
                       ) {
-                        pendingTargetZoomRef.current = 10;
+                        pendingTargetZoomRef.current = 13;
                         onUpdateRef.current({
                           latitude: match.latitude,
                           longitude: match.longitude,
@@ -784,11 +1204,12 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
                   type="button"
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    pendingTargetZoomRef.current = 10;
+                    pendingTargetZoomRef.current = getZoomForPlace(item);
                     onUpdate({
                       area: item.area || item.name,
                       city: form.city.trim() || item.city || item.area || item.name,
                       state: form.state.trim() || canonicalizeState(item.state),
+                      address: form.address.trim() || item.address || "",
                       latitude: typeof item.latitude === "number" ? item.latitude : form.latitude,
                       longitude:
                         typeof item.longitude === "number" ? item.longitude : form.longitude,
@@ -833,16 +1254,33 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
       </div>
 
       {/* Interactive Mini Leaflet Map Pin Picker */}
-      <div className="space-y-2 rounded-2xl border border-line bg-stone/40 p-2.5">
+      <div className="space-y-2.5 rounded-2xl border border-line bg-stone/40 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <span className="text-[11px] font-medium text-ink-muted">
-            Scroll or pinch to zoom · Click map or drag pin to adjust coordinates
+            Click map or drag pin to set exact spot
           </span>
-          {typeof form.latitude === "number" && typeof form.longitude === "number" && (
-            <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink shadow-xs">
-              {form.latitude.toFixed(4)}, {form.longitude.toFixed(4)}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoFillFromPin}
+              onClick={() => setAutoFillFromPin((prev) => !prev)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                autoFillFromPin
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-line bg-white text-ink-muted hover:text-ink",
+              )}
+            >
+              <Check size={11} className={autoFillFromPin ? "opacity-100" : "opacity-30"} />
+              Auto-fill fields
+            </button>
+            {hasCoords && (
+              <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink shadow-xs">
+                {form.latitude!.toFixed(4)}, {form.longitude!.toFixed(4)}
+              </span>
+            )}
+          </div>
         </div>
 
         {!mapUnavailable ? (
@@ -852,37 +1290,91 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
           />
         ) : (
           <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-3 text-xs text-ink-muted">
-            <span>Map preview unavailable offline - coordinates are still saved with your draft.</span>
+            <span>Map preview unavailable offline — coordinates are still saved with your draft.</span>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {typeof form.latitude === "number" && typeof form.longitude === "number" && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleFillDetailsFromPin}
-                  disabled={reversingPin}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-stone",
+        {(reversingPin || pinDetected || hasCoords || statusNote) && (
+          <div className="space-y-2 rounded-xl border border-line/80 bg-white/85 px-3 py-2.5">
+            {reversingPin ? (
+              <div className="flex items-center gap-2 text-xs text-ink-muted">
+                <RefreshCw size={12} className="animate-spin text-ink" />
+                <span>Detecting street &amp; area for pin...</span>
+              </div>
+            ) : pinDetected ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
+                    Detected from pin
+                  </p>
+                  <p className="truncate text-xs font-medium text-ink">
+                    {[pinDetected.address, pinDetected.area, pinDetected.city, pinDetected.state]
+                      .filter(Boolean)
+                      .join(" · ") || pinDetected.label}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {(!autoFillFromPin || pinDiffersFromForm) && (
+                    <button
+                      type="button"
+                      onClick={handleApplyPinDetails}
+                      className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+                    >
+                      <Sparkles size={11} />
+                      Apply to fields
+                    </button>
                   )}
-                >
-                  <Sparkles size={11} />
-                  {reversingPin ? "Resolving pin..." : "Fill details from pin"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdate({ latitude: null, longitude: null })}
-                  className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:text-ink"
-                >
-                  <X size={11} /> Clear pin
-                </button>
-              </>
+                  {hasCoords && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdate({ latitude: null, longitude: null });
+                        setPinDetected(null);
+                        setStatusNote("");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:text-ink"
+                    >
+                      <X size={11} /> Clear pin
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              hasCoords && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void resolvePinAddress(form.latitude!, form.longitude!, {
+                        autoFill: true,
+                        fillAll: true,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90"
+                  >
+                    <Sparkles size={11} />
+                    Detect address from pin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdate({ latitude: null, longitude: null });
+                      setPinDetected(null);
+                      setStatusNote("");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:text-ink"
+                  >
+                    <X size={11} /> Clear pin
+                  </button>
+                </div>
+              )
             )}
+
+            {/* {statusNote && !reversingPin && (
+              <p className="text-[11px] text-ink-muted">{statusNote}</p>
+            )} */}
           </div>
-          {statusNote && <span className="text-[11px] text-ink-muted">{statusNote}</span>}
-        </div>
+        )}
       </div>
     </div>
   );

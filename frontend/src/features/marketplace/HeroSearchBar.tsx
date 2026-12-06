@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { LocateFixed, Search } from "lucide-react";
+import { LocateFixed, Search, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useCatalog } from "../../hooks/useCatalog";
 import { catalogApi } from "../../lib/api";
+import { cn } from "../../lib/format";
 import { recordSearchClue, setLocationOverride } from "../../lib/search-clues";
 import { Combobox, type ComboboxOption } from "../../components/ui";
 import { UnifiedWhereInput } from "./UnifiedWhereInput";
@@ -31,6 +32,7 @@ export function HeroSearchBar() {
   const [maxPrice, setMaxPrice] = useState("");
   const [locating, setLocating] = useState(false);
   const [nearMeNote, setNearMeNote] = useState("");
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   const popularAreas = catalog.popular_areas ?? [
     { area: "Ikoyi", city: "Lagos Island & Eti-Osa", state: "Lagos" },
@@ -43,6 +45,15 @@ export function HeroSearchBar() {
     () => catalog.property_types.map((p) => ({ value: p.value, label: p.label })),
     [catalog.property_types],
   );
+
+  const whereSummary =
+    selectedGeo.place_label ||
+    (selectedArea && selectedState ? `${selectedArea}, ${selectedState}` : selectedArea || selectedState) ||
+    "Where in Nigeria?";
+  const typeSummary =
+    propertyTypeOptions.find((o) => o.value === propertyType)?.label || "Any type";
+  const budgetSummary =
+    PRICE_OPTIONS.find((o) => o.value === maxPrice)?.label || "Any budget";
 
   function handleNearMe() {
     if (!navigator.geolocation) {
@@ -121,7 +132,46 @@ export function HeroSearchBar() {
         ))}
       </div> */}
 
-      <div className="grid gap-3 rounded-b-3xl rounded-t-3xl border border-line bg-white/95 p-4 shadow-xl backdrop-blur-xl sm:grid-cols-2 lg:grid-cols-12">
+      {!mobileExpanded && (
+        <div className="flex items-center gap-2 rounded-full border border-line bg-white/95 py-2 pr-2 pl-4 shadow-xl backdrop-blur-xl sm:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileExpanded(true)}
+            className="min-w-0 flex-1 text-left"
+          >
+            <span className="block truncate text-sm font-semibold text-ink">{whereSummary}</span>
+            <span className="block truncate text-[11px] text-ink-muted">
+              {typeSummary} · {budgetSummary}
+            </span>
+          </button>
+          <button
+            type="submit"
+            aria-label="Search properties"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-white transition-colors hover:bg-brand-hover"
+          >
+            <Search size={16} />
+          </button>
+        </div>
+      )}
+
+      <div
+        className={cn(
+          "gap-3 rounded-3xl border border-line bg-white/95 p-4 shadow-xl backdrop-blur-xl sm:grid sm:grid-cols-2 lg:grid-cols-12",
+          mobileExpanded ? "grid" : "hidden",
+        )}
+      >
+        <div className="flex items-center justify-between border-b border-line/70 pb-2 sm:hidden">
+          <span className="text-xs font-semibold text-ink">Search Properties</span>
+          <button
+            type="button"
+            onClick={() => setMobileExpanded(false)}
+            aria-label="Collapse search bar"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-line text-ink-muted hover:bg-stone hover:text-ink"
+          >
+            <X size={14} />
+          </button>
+        </div>
+
         <div className="lg:col-span-5">
           <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
             Where

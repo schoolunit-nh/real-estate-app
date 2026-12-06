@@ -1,0 +1,5 @@
+an email for adding the various services:
+
+- firebase for notification and oath
+- email service via domain or via cpanel
+- a place to keep all the images either cloudinary or cloudflair or locally via cpanel

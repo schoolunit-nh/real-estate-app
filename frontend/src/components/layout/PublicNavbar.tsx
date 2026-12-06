@@ -42,6 +42,8 @@ export function PublicNavbar() {
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const onPropertiesSection = location.pathname.startsWith("/properties");
+  const isAuthPage =
+    location.pathname === "/login" || location.pathname === "/register";
   const activeListingType =
     location.pathname === "/properties" ? searchParams.get("listing_type") || "" : "";
 
@@ -179,33 +181,46 @@ export function PublicNavbar() {
             )}
           </div>
         ) : (
-          <div className="hidden items-center gap-3 lg:flex">
-            <nav
-              aria-label="Property categories"
-              className="flex items-center gap-0.5 rounded-full border border-line/80 bg-stone/70 p-1"
-            >
-              {NAV_ITEMS.map((item) => {
-                const isSelected = activeListingType === item.key;
-                return (
-                  <Link
-                    key={item.key}
-                    to={item.to}
-                    className={cn(
-                      "rounded-full px-3 py-1 text-sm transition-colors",
-                      isSelected
-                        ? "bg-white font-semibold text-ink shadow-xs"
-                        : "text-ink-muted hover:bg-white/70 hover:text-ink",
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
+          <>
+            <div className="hidden items-center gap-3 lg:flex">
+              <nav
+                aria-label="Property categories"
+                className="flex items-center gap-0.5 rounded-full border border-line/80 bg-stone/70 p-1"
+              >
+                {NAV_ITEMS.map((item) => {
+                  const isSelected = activeListingType === item.key;
+                  return (
+                    <Link
+                      key={item.key}
+                      to={item.to}
+                      className={cn(
+                        "rounded-full px-3 py-1 text-sm transition-colors",
+                        isSelected
+                          ? "bg-white font-semibold text-ink shadow-xs"
+                          : "text-ink-muted hover:bg-white/70 hover:text-ink",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+              <Link
+                to="/about"
+                className={cn(
+                  "rounded-full px-2.5 py-1.5 text-sm font-medium transition-colors",
+                  location.pathname === "/about"
+                    ? "font-semibold text-ink underline decoration-brand decoration-2 underline-offset-8"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                About
+              </Link>
+            </div>
             <Link
               to="/about"
               className={cn(
-                "rounded-full px-2.5 py-1.5 text-sm font-medium transition-colors",
+                "rounded-full px-3 py-1.5 text-sm font-medium transition-colors lg:hidden",
                 location.pathname === "/about"
                   ? "font-semibold text-ink underline decoration-brand decoration-2 underline-offset-8"
                   : "text-ink-muted hover:text-ink",
@@ -213,7 +228,7 @@ export function PublicNavbar() {
             >
               About
             </Link>
-          </div>
+          </>
         )}
 
         <div className="flex items-center gap-2">
@@ -242,7 +257,7 @@ export function PublicNavbar() {
                 <ArrowUpRight size={14} />
               </Link>
             </>
-          ) : (
+          ) : !isAuthPage ? (
             <>
               <Link
                 to="/login"
@@ -252,19 +267,19 @@ export function PublicNavbar() {
               </Link>
               <Link
                 to="/register"
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-brand-hover"
+                className="hidden items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-brand-hover sm:inline-flex"
               >
                 Get Started
               </Link>
             </>
-          )}
+          ) : null}
         </div>
       </div>
 
       {/* Mobile horizontal category strip on non-listings pages */}
       {!onPropertiesSection && (
-        <div className="flex items-center gap-2.5 overflow-x-auto border-t border-line/70 px-4 py-2 lg:hidden">
-          <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-line/80 bg-stone/70 p-0.5">
+        <div className="no-scrollbar flex items-center overflow-x-auto border-t border-line/70 px-4 py-2 lg:hidden">
+          <div className="mx-auto flex shrink-0 items-center gap-0.5 rounded-full border border-line/80 bg-stone/70 p-0.5">
             {NAV_ITEMS.map((item) => {
               const isSelected = activeListingType === item.key;
               return (
@@ -283,17 +298,6 @@ export function PublicNavbar() {
               );
             })}
           </div>
-          <Link
-            to="/about"
-            className={cn(
-              "shrink-0 px-1.5 py-1 text-xs font-medium transition-colors",
-              location.pathname === "/about"
-                ? "font-semibold text-ink underline decoration-brand decoration-2 underline-offset-4"
-                : "text-ink-muted hover:text-ink",
-            )}
-          >
-            About
-          </Link>
         </div>
       )}
     </header>

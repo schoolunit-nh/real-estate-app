@@ -1,0 +1,1 @@
+when writing the git commits it should be descriptive and always have a time stamp

@@ -4,9 +4,16 @@ import "leaflet/dist/leaflet.css";
 import { AlertTriangle, MapPin, RotateCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { formatNaira } from "../../lib/format";
+import {
+  MAPBOX_STANDARD_STYLE,
+  getMapboxLightPreset,
+  getMapboxToken,
+  loadMapboxGl,
+  resolveConfiguredMapProvider,
+  type MapProvider,
+  type MapboxMapInstance,
+} from "../../lib/mapbox";
 import type { Property } from "../../types";
-
-type MapProvider = "osm" | "google" | "mapbox";
 
 export interface MapBoundsBox {
   ne_lat: number;
@@ -37,12 +44,6 @@ declare global {
   }
 }
 
-function getConfiguredProvider(): MapProvider {
-  const raw = (import.meta.env.VITE_MAP_PROVIDER ?? "osm").toLowerCase();
-  if (raw === "google" || raw === "mapbox") return raw;
-  return "osm";
-}
-
 function loadGoogleMapsScript(apiKey: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (window.google?.maps) {
@@ -66,6 +67,44 @@ function loadGoogleMapsScript(apiKey: string): Promise<void> {
   });
 }
 
+function createPricePillElement(priceNgn: number): HTMLDivElement {
+  const el = document.createElement("div");
+  el.style.cssText =
+    "background:#023A2F;color:#fff;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.28);border:1.5px solid #fff;cursor:pointer;";
+  el.textContent = formatNaira(priceNgn);
+  return el;
+}
+
+function createPopupDom(prop: Property, onOpen: () => void): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText = "min-width:190px;font-family:system-ui,sans-serif;";
+
+  const titleEl = document.createElement("strong");
+  titleEl.style.cssText = "display:block;font-size:13px;color:#023A2F;";
+  titleEl.textContent = prop.title;
+
+  const locEl = document.createElement("span");
+  locEl.style.cssText = "display:block;font-size:11px;color:#666;margin-top:2px;";
+  locEl.textContent = [prop.area, prop.state].filter(Boolean).join(", ");
+
+  const priceEl = document.createElement("span");
+  priceEl.style.cssText = "display:block;font-size:13px;font-weight:700;color:#0F1C18;margin-top:4px;";
+  priceEl.textContent = formatNaira(prop.price_ngn);
+
+  const linkEl = document.createElement("a");
+  linkEl.href = `/properties/${prop.slug}`;
+  linkEl.style.cssText =
+    "display:inline-block;margin-top:6px;font-size:11px;font-weight:600;color:#023A2F;text-decoration:underline;";
+  linkEl.textContent = "View listing ->";
+  linkEl.addEventListener("click", (evt) => {
+    evt.preventDefault();
+    onOpen();
+  });
+
+  wrapper.append(titleEl, locEl, priceEl, linkEl);
+  return wrapper;
+}
+
 export function PropertyMapView({
   properties,
   onFallbackToList,
@@ -73,7 +112,9 @@ export function PropertyMapView({
 }: PropertyMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
-  const [activeProvider, setActiveProvider] = useState<MapProvider>(getConfiguredProvider());
+  const [activeProvider, setActiveProvider] = useState<MapProvider>(() =>
+    resolveConfiguredMapProvider(),
+  );
   const [providerNotice, setProviderNotice] = useState<string>("");
   const [pendingBounds, setPendingBounds] = useState<MapBoundsBox | null>(null);
 
@@ -87,24 +128,15 @@ export function PropertyMapView({
 
     let cancelled = false;
     let leafletMap: L.Map | null = null;
+    let mapboxMap: MapboxMapInstance | null = null;
     const container = containerRef.current;
     container.innerHTML = "";
 
     const centerLat = mappable[0].latitude ?? 6.4549;
     const centerLng = mappable[0].longitude ?? 3.4346;
 
-    const initLeaflet = (useMapbox: boolean) => {
+    const initLeafletOsm = () => {
       if (cancelled || !containerRef.current) return;
-      const mapboxToken = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined;
-      const tileUrl =
-        useMapbox && mapboxToken
-          ? `https://api.mapbox.com/styles/v1/mapbox/light-v11/tiles/{z}/{x}/{y}?access_token=${mapboxToken}`
-          : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-      const attribution =
-        useMapbox && mapboxToken
-          ? "&copy; Mapbox &copy; OpenStreetMap"
-          : "&copy; OpenStreetMap contributors";
-
       leafletMap = L.map(containerRef.current, {
         center: [centerLat, centerLng],
         zoom: 11,
@@ -112,20 +144,15 @@ export function PropertyMapView({
       });
 
       let tileErrors = 0;
-      const tiles = L.tileLayer(tileUrl, {
-        attribution,
+      const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
         maxZoom: 18,
       });
 
       tiles.on("tileerror", () => {
         tileErrors += 1;
         if (tileErrors >= 4 && !cancelled) {
-          if (useMapbox) {
-            setProviderNotice("Mapbox tiles unavailable - switched to OpenStreetMap.");
-            setActiveProvider("osm");
-          } else {
-            onFallbackToList("Map failed to load - switched to list view.");
-          }
+          onFallbackToList("Map failed to load - switched to list view.");
         }
       });
 
@@ -145,24 +172,7 @@ export function PropertyMapView({
         });
 
         const marker = L.marker([lat, lng], { icon: pricePill }).addTo(leafletMap);
-        marker.bindPopup(
-          `<div style="min-width:190px;font-family:system-ui,sans-serif;">
-            <strong style="display:block;font-size:13px;color:#023A2F;">${prop.title}</strong>
-            <span style="display:block;font-size:11px;color:#666;margin-top:2px;">${prop.area}, ${prop.state}</span>
-            <span style="display:block;font-size:13px;font-weight:700;margin-top:4px;">${formatNaira(prop.price_ngn)}</span>
-            <a href="/properties/${prop.slug}" data-prop-slug="${prop.slug}" style="display:inline-block;margin-top:6px;font-size:11px;font-weight:600;color:#023A2F;text-decoration:underline;">View listing &rarr;</a>
-          </div>`,
-        );
-        marker.on("popupopen", (e) => {
-          const el = e.popup.getElement();
-          const link = el?.querySelector<HTMLAnchorElement>("a[data-prop-slug]");
-          if (link) {
-            link.addEventListener("click", (evt) => {
-              evt.preventDefault();
-              navigate(`/properties/${prop.slug}`);
-            });
-          }
-        });
+        marker.bindPopup(createPopupDom(prop, () => navigate(`/properties/${prop.slug}`)));
       }
 
       if (bounds.length > 1) {
@@ -224,25 +234,122 @@ export function PropertyMapView({
           }
         });
     } else if (activeProvider === "mapbox") {
-      const token = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined;
+      const token = getMapboxToken();
       if (!token) {
         setProviderNotice("Mapbox token not set - using OpenStreetMap.");
         setActiveProvider("osm");
         return;
       }
-      initLeaflet(true);
+
+      loadMapboxGl()
+        .then((mapboxgl) => {
+          if (cancelled || !containerRef.current) return;
+          const preset = getMapboxLightPreset();
+          mapboxgl.accessToken = token;
+
+          const mbMap = new mapboxgl.Map({
+            container: containerRef.current,
+            style: MAPBOX_STANDARD_STYLE,
+            config: {
+              basemap: {
+                lightPreset: preset,
+              },
+            },
+            center: [centerLng, centerLat],
+            zoom: 10.5,
+          });
+          mapboxMap = mbMap;
+
+          mbMap.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "bottom-right");
+
+          let loaded = false;
+          mbMap.on("load", () => {
+            loaded = true;
+          });
+          mbMap.on("style.load", () => {
+            try {
+              mbMap.setConfigProperty?.("basemap", "lightPreset", preset);
+            } catch {
+              // Ignore if style config is already applied
+            }
+          });
+          mbMap.on("error", (evt) => {
+            const status = evt.error?.status;
+            const msg = (evt.error?.message || "").toLowerCase();
+            const isAuthOrStyleFailure =
+              status === 401 ||
+              status === 403 ||
+              msg.includes("unauthorized") ||
+              msg.includes("access token");
+            if (!cancelled && (!loaded || isAuthOrStyleFailure)) {
+              setProviderNotice("Mapbox unavailable - switched to OpenStreetMap.");
+              setActiveProvider("osm");
+            }
+          });
+
+          const bounds = new mapboxgl.LngLatBounds();
+          for (const prop of mappable) {
+            const lat = prop.latitude as number;
+            const lng = prop.longitude as number;
+            bounds.extend([lng, lat]);
+
+            const popup = new mapboxgl.Popup({ offset: 18 }).setDOMContent(
+              createPopupDom(prop, () => navigate(`/properties/${prop.slug}`)),
+            );
+            new mapboxgl.Marker({ element: createPricePillElement(prop.price_ngn) })
+              .setLngLat([lng, lat])
+              .setPopup(popup)
+              .addTo(mbMap);
+          }
+
+          if (mappable.length > 1) {
+            mbMap.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+          }
+
+          if (onSearchBounds) {
+            let userMoved = false;
+            const markMoved = () => {
+              userMoved = true;
+            };
+            mbMap.on("dragstart", markMoved);
+            mbMap.on("zoomstart", markMoved);
+            mbMap.on("moveend", () => {
+              if (!userMoved || !mapboxMap) return;
+              const b = mapboxMap.getBounds();
+              if (!b) return;
+              const ne = b.getNorthEast();
+              const sw = b.getSouthWest();
+              setPendingBounds({
+                ne_lat: Number(ne.lat.toFixed(5)),
+                ne_lng: Number(ne.lng.toFixed(5)),
+                sw_lat: Number(sw.lat.toFixed(5)),
+                sw_lng: Number(sw.lng.toFixed(5)),
+              });
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setProviderNotice("Mapbox failed to load - switched to OpenStreetMap.");
+            setActiveProvider("osm");
+          }
+        });
     } else {
-      initLeaflet(false);
+      initLeafletOsm();
     }
 
     return () => {
       cancelled = true;
+      if (mapboxMap) {
+        mapboxMap.remove();
+        mapboxMap = null;
+      }
       if (leafletMap) {
         leafletMap.remove();
         leafletMap = null;
       }
     };
-  }, [activeProvider, mappable.length, navigate, onFallbackToList, properties]);
+  }, [activeProvider, mappable.length, navigate, onFallbackToList, onSearchBounds, properties]);
 
   if (mappable.length === 0) {
     return (
@@ -283,7 +390,7 @@ export function PropertyMapView({
           </button>
         )}
         <div className="pointer-events-none absolute top-3 right-3 z-[400] rounded-full border border-line bg-white/90 px-3 py-1 text-[11px] font-medium text-ink shadow-xs backdrop-blur-sm">
-          Map: {activeProvider.toUpperCase()} · {mappable.length} pins
+          Map: {activeProvider === "mapbox" ? "MAPBOX DUSK" : activeProvider.toUpperCase()} · {mappable.length} pins
         </div>
       </div>
     </div>
