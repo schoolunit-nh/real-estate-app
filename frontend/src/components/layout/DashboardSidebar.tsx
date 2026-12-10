@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
+  Plug,
   ReceiptText,
   ShieldAlert,
   ShieldCheck,
@@ -80,6 +81,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: "Advertiser KYC", to: "/admin/kyc", icon: ShieldCheck, permission: "users.manage" },
       { label: "Ops Review Queue", to: "/admin/ops", icon: ShieldAlert, permission: "ops.review" },
       { label: "Users & RBAC", to: "/admin/users", icon: Users, permission: "users.manage" },
+      { label: "Third-Party Services", to: "/admin/integrations", icon: Plug, permission: "dashboard.admin" },
     ],
   },
 ];

@@ -409,7 +409,7 @@ export function ListingsPage() {
                 style={{
                   transform: `translate3d(0, ${getSnapTranslatePercent(sheetSnap)}%, 0)`,
                 }}
-                className="absolute inset-x-0 bottom-0 z-[410] flex h-[88%] flex-col rounded-t-3xl border-t border-line bg-white shadow-2xl transition-transform duration-200 ease-out will-change-transform"
+                className="absolute inset-x-0 bottom-0 z-[1100] flex h-[88%] flex-col rounded-t-3xl border-t border-line bg-white shadow-2xl transition-transform duration-200 ease-out will-change-transform"
               >
                 <div
                   role="button"
@@ -484,7 +484,11 @@ export function ListingsPage() {
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-24">
+                <div
+                  className={`flex-1 overflow-y-auto overscroll-contain px-4 ${
+                    sheetSnap === "half" ? "pb-[46dvh]" : "pb-24"
+                  }`}
+                >
                   <div className="grid gap-4 sm:grid-cols-2">
                     {items.map((prop) => (
                       <PropertyCard
@@ -604,7 +608,7 @@ export function ListingsPage() {
             setViewMode((prev) => (prev === "list" ? "map" : "list"));
             setSheetSnap("half");
           }}
-          className="fixed bottom-18 left-1/2 z-[420] inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs font-semibold text-white shadow-2xl transition-transform active:scale-95 lg:hidden"
+          className="fixed bottom-18 left-1/2 z-[35] inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs font-semibold text-white shadow-2xl transition-transform active:scale-95 lg:hidden"
         >
           {viewMode === "list" ? (
             <>

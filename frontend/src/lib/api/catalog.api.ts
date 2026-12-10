@@ -45,5 +45,20 @@ export const catalogApi = {
       `/api/catalog/nearest-area${buildQuery({ lat, lng })}`,
     ),
   getAdminAnalytics: () => apiRequest<AdminAnalytics>("/api/analytics/admin"),
+  getAdminIntegrations: () =>
+    apiRequest<{
+      app_name: string;
+      app_version: string;
+      services: Array<{
+        key: string;
+        name: string;
+        category: string;
+        provider: string;
+        status: "connected" | "fallback" | "unconfigured";
+        summary: string;
+        details: Array<{ label: string; value: string }>;
+        env_vars: string[];
+      }>;
+    }>("/api/analytics/integrations"),
   getStudioAnalytics: () => apiRequest<StudioAnalytics>("/api/analytics/studio"),
 };

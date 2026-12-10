@@ -1,10 +1,12 @@
 from collections import defaultdict
-from typing import Any, Dict
+from typing import Any, Dict, List
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlmodel import Session, or_, select
 
+from ..config import get_settings
 from ..database import get_session
 from ..models.deal import Inspection, Offer, Transaction
 from ..models.property import Property
@@ -116,4 +118,180 @@ def get_studio_analytics(
             {"label": "6PM", "views": max(68, total_views // 3)},
             {"label": "9PM", "views": max(41, total_views // 5)},
         ],
+    }
+
+
+
+@router.get("/integrations")
+def get_admin_integrations(
+    _: User = Depends(require_permission("dashboard.admin")),
+) -> Dict[str, Any]:
+    """Return safe, secret-free status of all backend third-party services currently in use."""
+    settings = get_settings()
+
+    db_url = settings.database_url or ""
+    if db_url.startswith("sqlite"):
+        db_provider = "SQLite (Local File)"
+        db_status = "fallback"
+        db_detail = db_url.replace("sqlite:///", "")
+    else:
+        parsed = urlparse(db_url)
+        db_provider = "PostgreSQL"
+        db_status = "connected"
+        db_detail = f"{parsed.hostname or 'configured-host'}{parsed.path or ''}"
+
+    paystack_ready = bool((settings.paystack_secret_key or "").strip())
+    mono_ready = bool((settings.mono_secret_key or "").strip())
+    resend_ready = bool((settings.resend_api_key or "").strip())
+    fcm_ready = bool((settings.firebase_credentials_json or "").strip())
+
+    geo_provider = (settings.geocode_provider or "photon").strip().lower()
+    if geo_provider == "google":
+        geo_ready = bool((settings.google_maps_api_key or "").strip())
+        geo_status = "connected" if geo_ready else "fallback"
+        geo_label = "Google Geocoding API"
+    elif geo_provider == "mapbox":
+        geo_ready = bool((settings.mapbox_token or "").strip())
+        geo_status = "connected" if geo_ready else "fallback"
+        geo_label = "Mapbox Geocoding API"
+    elif geo_provider == "none":
+        geo_ready = False
+        geo_status = "unconfigured"
+        geo_label = "Disabled (Local Catalog Only)"
+    else:
+        geo_ready = True
+        geo_status = "connected"
+        geo_label = "Photon (OpenStreetMap Free)"
+
+    cdn_configured = bool((settings.cdn_base_url or "").strip())
+
+    services: List[Dict[str, Any]] = [
+        {
+            "key": "geocoding",
+            "name": "Geocoding & Places Autocomplete",
+            "category": "Map & Location",
+            "provider": geo_label,
+            "status": geo_status,
+            "summary": (
+                "Powers Nigerian street, estate & landmark lookup cached in GeocodeCache."
+                if geo_status == "connected"
+                else "Configured provider key missing; falling back to local Nigerian area catalog."
+            ),
+            "details": [
+                {"label": "Configured Provider", "value": geo_provider.upper()},
+                {"label": "API Key Present", "value": "Yes" if geo_ready else "No / Not required"},
+            ],
+            "env_vars": ["REALESTATE_GEOCODE_PROVIDER", "REALESTATE_GOOGLE_MAPS_API_KEY", "REALESTATE_MAPBOX_TOKEN"],
+        },
+        {
+            "key": "paystack",
+            "name": "Paystack Payments",
+            "category": "Payments & Verification",
+            "provider": "Paystack",
+            "status": "connected" if paystack_ready else "unconfigured",
+            "summary": (
+                "Active for Featured (₦25,000) and Premium (₦50,000) sale promotions. Rentals & basic sales stay free."
+                if paystack_ready
+                else "Not configured — paid sale promotions return HTTP 503 (no demo bypass)."
+            ),
+            "details": [
+                {"label": "Secret Key", "value": "Configured" if paystack_ready else "Missing"},
+                {"label": "Public Key", "value": "Configured" if (settings.paystack_public_key or "").strip() else "Not set"},
+                {"label": "Callback URL", "value": settings.paystack_callback_url or "Default"},
+            ],
+            "env_vars": [
+                "REALESTATE_PAYSTACK_SECRET_KEY",
+                "REALESTATE_PAYSTACK_PUBLIC_KEY",
+                "REALESTATE_PAYSTACK_CALLBACK_URL",
+            ],
+        },
+        {
+            "key": "mono_kyc",
+            "name": "Mono Identity Verification (KYC)",
+            "category": "Payments & Verification",
+            "provider": "Mono Identity API" if mono_ready else "Manual Admin Fallback",
+            "status": "connected" if mono_ready else "fallback",
+            "summary": (
+                "Automated NIN/BVN/Passport/CAC advertiser lookup active; falls back to manual review on error."
+                if mono_ready
+                else "Mono key not set — advertiser KYC automatically queues for 3-business-day manual admin review."
+            ),
+            "details": [
+                {"label": "Secret Key", "value": "Configured" if mono_ready else "Not set"},
+                {"label": "Base URL", "value": settings.mono_base_url},
+            ],
+            "env_vars": ["REALESTATE_MONO_SECRET_KEY", "REALESTATE_MONO_BASE_URL"],
+        },
+        {
+            "key": "resend",
+            "name": "Transactional Email",
+            "category": "Messaging & Push",
+            "provider": "Resend" if resend_ready else "Simulated Log Only",
+            "status": "connected" if resend_ready else "fallback",
+            "summary": (
+                "Sending live emails for alerts, viewing notices, and ops updates."
+                if resend_ready
+                else "API key not set — emails are simulated and recorded in NotificationDeliveryLog."
+            ),
+            "details": [
+                {"label": "Sender Address", "value": settings.resend_from_email},
+                {"label": "API Key", "value": "Configured" if resend_ready else "Missing"},
+            ],
+            "env_vars": ["REALESTATE_RESEND_API_KEY", "REALESTATE_RESEND_FROM_EMAIL"],
+        },
+        {
+            "key": "fcm",
+            "name": "Push Notifications (Server)",
+            "category": "Messaging & Push",
+            "provider": "Firebase Cloud Messaging (FCM)",
+            "status": "connected" if fcm_ready else "unconfigured",
+            "summary": (
+                "Firebase Admin SDK credentials configured for web & mobile push delivery."
+                if fcm_ready
+                else "Not configured — push delivery is skipped cleanly while in-app notifications stay active."
+            ),
+            "details": [
+                {"label": "Service Account", "value": "Configured" if fcm_ready else "Not set"},
+            ],
+            "env_vars": ["REALESTATE_FIREBASE_CREDENTIALS_JSON"],
+        },
+        {
+            "key": "database",
+            "name": "Primary Database",
+            "category": "Infrastructure & Storage",
+            "provider": db_provider,
+            "status": db_status,
+            "summary": (
+                "Connected to PostgreSQL with Alembic schema management."
+                if db_status == "connected"
+                else "Running on local SQLite development file."
+            ),
+            "details": [
+                {"label": "Target", "value": db_detail},
+                {"label": "Demo Seeding", "value": "Enabled (Dev)" if settings.seed_demo_data else "Disabled (Prod Safe)"},
+            ],
+            "env_vars": ["REALESTATE_DATABASE_URL", "REALESTATE_SEED_DEMO_DATA"],
+        },
+        {
+            "key": "storage",
+            "name": "Media & Document Storage",
+            "category": "Infrastructure & Storage",
+            "provider": "CDN / Object Storage" if cdn_configured else "Local Disk (/uploads)",
+            "status": "connected" if cdn_configured else "fallback",
+            "summary": (
+                "Property photos and certificates are served via configured CDN base URL."
+                if cdn_configured
+                else "Storing WebP media & uploads on local backend disk (recommended: S3/R2 for production)."
+            ),
+            "details": [
+                {"label": "CDN Base URL", "value": settings.cdn_base_url or "Not configured (Local /uploads)"},
+            ],
+            "env_vars": ["REALESTATE_CDN_BASE_URL", "REALESTATE_UPLOADS_DIR"],
+        },
+    ]
+
+    return {
+        "app_name": settings.app_name,
+        "app_version": settings.app_version,
+        "services": services,
     }

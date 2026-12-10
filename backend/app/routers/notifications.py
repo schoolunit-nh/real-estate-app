@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import field_serializer
+from pydantic import BaseModel, ConfigDict, field_serializer
 from sqlmodel import Session, SQLModel, select
 
 from ..database import get_session
@@ -14,7 +14,9 @@ from ..security import format_utc_iso, new_id, utc_now
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
-class NotificationRead(SQLModel):
+class NotificationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     category: str
     title: str

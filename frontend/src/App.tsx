@@ -7,6 +7,7 @@ import { AuthProvider } from "./lib/auth-context";
 import { CustomerPortalPage } from "./pages/account/CustomerPortalPage";
 import { AdminAmenitiesPage } from "./pages/admin/AdminAmenitiesPage";
 import { AdminBuyerLedgerPage } from "./pages/admin/AdminBuyerLedgerPage";
+import { AdminIntegrationsPage } from "./pages/admin/AdminIntegrationsPage";
 import { AdminKycQueuePage } from "./pages/admin/AdminKycQueuePage";
 import { AdminOpsQueuePage } from "./pages/admin/AdminOpsQueuePage";
 import { AdminOverviewPage } from "./pages/admin/AdminOverviewPage";
@@ -64,6 +65,7 @@ export default function App() {
               <Route element={<RequireAuth permission="amenities.manage" />}>
                 <Route path="amenities" element={<AdminAmenitiesPage />} />
               </Route>
+              <Route path="integrations" element={<AdminIntegrationsPage />} />
               <Route element={<RequireAuth permission="users.manage" />}>
                 <Route path="users" element={<AdminUsersRbacPage />} />
                 <Route path="kyc" element={<AdminKycQueuePage />} />
