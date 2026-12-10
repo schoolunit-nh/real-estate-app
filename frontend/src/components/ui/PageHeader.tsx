@@ -1,35 +1,35 @@
 import type { ReactNode } from "react";
+import { usePublishPageMeta } from "../layout/pageMeta";
 import { cn } from "../../lib/format";
 
 interface PageHeaderProps {
   title: ReactNode;
-  /** One short sentence. Hidden on phones, where space is scarce. */
+  /** One short sentence. */
   description?: ReactNode;
   actions?: ReactNode;
-  /** Keep the title visible on phones (the topbar already shows the page name by default). */
-  showTitleOnMobile?: boolean;
   className?: string;
 }
 
 /**
- * Dashboard page header. On phones the topbar already names the page, so only the
- * actions are shown; on larger screens title + one-line description sit beside them.
+ * Dashboard page header. The title + description show here on phones and tablets; on
+ * desktop (lg+) the topbar shows them instead, so only the actions stay in the page body.
  */
-export function PageHeader({ title, description, actions, showTitleOnMobile = false, className }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, className }: PageHeaderProps) {
+  usePublishPageMeta(title, description);
   const hasActions = Boolean(actions);
   return (
     <div
       className={cn(
-        "flex-col gap-3 sm:flex sm:flex-row sm:items-end sm:justify-between",
-        showTitleOnMobile || hasActions ? "flex" : "hidden",
+        "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-end",
+        !hasActions && "lg:hidden",
         className,
       )}
     >
-      <div className={cn("min-w-0", !showTitleOnMobile && "hidden sm:block")}>
-        <h1 className="font-display text-2xl font-semibold text-ink">{title}</h1>
-        {description && <p className="mt-0.5 hidden text-sm text-ink-muted sm:block">{description}</p>}
+      <div className="min-w-0 lg:hidden">
+        <h1 className="font-display text-xl font-semibold text-ink">{title}</h1>
+        {description && <p className="mt-0.5 text-sm text-ink-muted">{description}</p>}
       </div>
-      {hasActions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
+      {hasActions && <div className="flex flex-wrap items-center gap-2 lg:shrink-0">{actions}</div>}
     </div>
   );
 }

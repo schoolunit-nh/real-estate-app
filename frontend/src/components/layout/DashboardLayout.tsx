@@ -5,6 +5,8 @@ import { useAuth } from "../../lib/auth-context";
 import { DashboardSidebar } from "./DashboardSidebar";
 import { DashboardTopbar } from "./DashboardTopbar";
 import { MobileBottomNav } from "./MobileBottomNav";
+import { PageMetaProvider } from "./pageMeta";
+import { TestModeBanner } from "./TestModeBanner";
 
 export function DashboardLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -30,24 +32,27 @@ export function DashboardLayout() {
     !location.pathname.endsWith("/edit");
 
   return (
-    <div className="flex min-h-screen bg-dashboard text-ink">
-      <DashboardSidebar mobileOpen={mobileNavOpen} onCloseMobile={() => setMobileNavOpen(false)} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <DashboardTopbar onOpenMobileMenu={() => setMobileNavOpen(true)} />
-        <main className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 p-4 pb-24 sm:p-6 md:pb-8 lg:p-8">
-          <Outlet />
-        </main>
+    <PageMetaProvider>
+      <div className="flex min-h-screen bg-dashboard text-ink">
+        <DashboardSidebar mobileOpen={mobileNavOpen} onCloseMobile={() => setMobileNavOpen(false)} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TestModeBanner />
+          <DashboardTopbar onOpenMobileMenu={() => setMobileNavOpen(true)} />
+          <main className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 p-4 pb-24 sm:p-6 md:pb-8 lg:p-8">
+            <Outlet />
+          </main>
+        </div>
+        {showDraftFab && (
+          <Link
+            to="/studio/properties/new"
+            aria-label="Add property draft"
+            className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-colors hover:bg-brand-hover sm:hidden"
+          >
+            <Plus size={20} />
+          </Link>
+        )}
+        <MobileBottomNav mode="dashboard" />
       </div>
-      {showDraftFab && (
-        <Link
-          to="/studio/properties/new"
-          aria-label="Add property draft"
-          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-colors hover:bg-brand-hover sm:hidden"
-        >
-          <Plus size={20} />
-        </Link>
-      )}
-      <MobileBottomNav mode="dashboard" />
-    </div>
+    </PageMetaProvider>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Clock, FileUp, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import { Clock, FileUp, ShieldCheck, ShieldX } from "lucide-react";
 import { Combobox, GlassBentoCard, PageHeader, StatusPill, type ComboboxOption } from "../../components/ui";
 import { kycApi, resolveMediaUrl, uploadsApi, type KycSubmission } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
 
 const ID_TYPE_OPTIONS: ComboboxOption[] = [
   { value: "nin", label: "National Identification Number (NIN)" },
@@ -22,6 +23,7 @@ export function StudioKycPage() {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const { refreshUser } = useAuth();
 
   useEffect(() => {
     kycApi
@@ -59,6 +61,8 @@ export function StudioKycPage() {
       });
       setCurrent(created);
       setIdNumber("");
+      // An instant pass lifts test mode right away (badge + banner).
+      if (created.status === "verified") void refreshUser();
     } catch (err) {
       setError(err instanceof Error ? err.message : "KYC submission failed");
     } finally {
@@ -70,7 +74,7 @@ export function StudioKycPage() {
     <div className="mx-auto max-w-3xl space-y-4 sm:space-y-6">
       <PageHeader
         title="Identity Verification"
-        description="Verified landlords and agents get a trust badge on their listings."
+        description="Verify once to take your listings live and get a trust badge."
       />
 
       {error && (
@@ -92,42 +96,38 @@ export function StudioKycPage() {
               ) : (
                 <Clock size={18} className="text-amber-600" />
               )}
-              <h2 className="text-sm font-semibold text-ink">Current KYC Status</h2>
+              <h2 className="text-sm font-semibold text-ink">Verification status</h2>
             </div>
             <StatusPill status={current.status} />
           </div>
 
           {current.status === "pending_manual_review" && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-              <p className="font-semibold">Manual Review in Progress - Wait up to 3 Business Days</p>
-              <p className="mt-1 leading-relaxed">
-                {current.notice ||
-                  "Automated identity check could not be completed. Your documents are with our compliance team - please allow up to 3 business days for verification."}
-              </p>
-            </div>
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              {current.notice || "We're reviewing your documents. This takes up to 3 business days."}
+            </p>
+          )}
+
+          {current.status === "verified" && (
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+              You're verified. Listings you submit can now be published.
+            </p>
           )}
 
           {current.status === "rejected" && current.review_notes && (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900">
-              <p className="font-semibold">Rejection Reason</p>
+              <p className="font-semibold">What needs fixing</p>
               <p className="mt-1">{current.review_notes}</p>
             </div>
           )}
 
-          <div className="grid gap-2 text-xs text-ink-muted sm:grid-cols-3">
+          <div className="grid gap-2 text-xs text-ink-muted sm:grid-cols-2">
             <div>
-              <span className="text-ink-faint">ID Type:</span>{" "}
+              <span className="text-ink-faint">ID type:</span>{" "}
               <strong className="uppercase text-ink">{current.id_type.replace("_", " ")}</strong>
             </div>
             <div>
-              <span className="text-ink-faint">ID Number:</span>{" "}
+              <span className="text-ink-faint">ID number:</span>{" "}
               <strong className="font-mono text-ink">{current.id_number_masked}</strong>
-            </div>
-            <div>
-              <span className="text-ink-faint">Source:</span>{" "}
-              <strong className="text-ink">
-                {current.verification_source === "mono" ? "Mono Instant Check" : "Manual Admin Review"}
-              </strong>
             </div>
           </div>
 
@@ -146,17 +146,15 @@ export function StudioKycPage() {
 
       {(!current || current.status === "rejected") && (
         <GlassBentoCard className="p-6">
-          <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-line bg-stone/60 p-3.5 text-xs text-ink-muted">
-            <ShieldAlert size={16} className="mt-0.5 shrink-0 text-ink" />
-            <p>
-              We first run an automated identity check via <strong>Mono</strong>. If automated lookup is unavailable or inconclusive, your submission automatically enters manual admin review (<strong>up to 3 business days</strong>).
-            </p>
-          </div>
+          <p className="mb-4 flex items-center gap-2 text-xs text-ink-muted">
+            <Clock size={14} className="shrink-0 text-ink-faint" />
+            Verification takes up to 3 business days.
+          </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-ink">Identity Document Type</span>
+                <span className="text-xs font-medium text-ink">Document type</span>
                 <Combobox
                   options={ID_TYPE_OPTIONS}
                   value={idType}
@@ -178,7 +176,7 @@ export function StudioKycPage() {
             </div>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-ink">Agency or Business Name (optional)</span>
+              <span className="text-xs font-medium text-ink">Agency or business name (optional)</span>
               <input
                 type="text"
                 value={businessName}
@@ -190,7 +188,7 @@ export function StudioKycPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-ink">Government ID / CAC Scan *</span>
+                <span className="text-xs font-medium text-ink">Government ID or CAC scan</span>
                 <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong bg-stone/50 px-4 py-3 text-xs font-medium text-ink hover:bg-stone">
                   <FileUp size={15} />
                   {uploadingDoc ? "Uploading..." : idDocumentUrl ? "ID Uploaded ✓ (Replace)" : "Upload ID Scan"}
@@ -207,7 +205,7 @@ export function StudioKycPage() {
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-ink">Selfie / Portrait (optional)</span>
+                <span className="text-xs font-medium text-ink">Selfie (optional)</span>
                 <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong bg-stone/50 px-4 py-3 text-xs font-medium text-ink hover:bg-stone">
                   <FileUp size={15} />
                   {selfieUrl ? "Selfie Uploaded ✓ (Replace)" : "Upload Selfie"}
@@ -229,7 +227,7 @@ export function StudioKycPage() {
               disabled={submitting || uploadingDoc || !idDocumentUrl || !idNumber.trim()}
               className="btn-primary min-h-[44px] w-full py-3 text-sm sm:w-auto sm:px-6"
             >
-              {submitting ? "Verifying via Mono..." : "Submit Identity Verification"}
+              {submitting ? "Submitting…" : "Submit for verification"}
             </button>
           </form>
         </GlassBentoCard>

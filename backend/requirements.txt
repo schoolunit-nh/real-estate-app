@@ -4,3 +4,4 @@ sqlmodel>=0.0.16
 python-ulid>=2.2
 alembic>=1.13
 pydantic-settings>=2.2
+phonenumbers>=8.13

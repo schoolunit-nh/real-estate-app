@@ -1,7 +1,9 @@
 import { Plus, Store } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../lib/auth-context";
+import { cn } from "../../lib/format";
 import { NotificationBell } from "./NotificationBell";
+import { usePageMeta } from "./pageMeta";
 
 interface DashboardTopbarProps {
   onOpenMobileMenu?: () => void;
@@ -46,6 +48,10 @@ function initials(name?: string): string {
 export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
   const { user, hasPermission } = useAuth();
   const { pathname } = useLocation();
+  const meta = usePageMeta();
+  // Pages with a <PageHeader> show their own title in the body below lg; the topbar takes over on desktop.
+  // Pages without one (the dashboard overview, the listing editor) keep the topbar title everywhere.
+  const subtitle = meta?.description ?? user?.agency_name;
   const canCreateDraft = hasPermission("properties.create_draft") && !pathname.startsWith("/studio/properties/new");
 
   return (
@@ -73,10 +79,12 @@ export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
             <path d="M2.5 12h11" />
           </svg>
         </button>
-        <div className="min-w-0">
-          <p className="truncate font-display text-base font-semibold text-ink sm:text-lg">{pageTitleFor(pathname)}</p>
-          {user?.agency_name && (
-            <p className="hidden truncate text-[11px] text-ink-faint sm:block">{user.agency_name}</p>
+        <div className={cn("min-w-0", meta && "hidden lg:block")}>
+          <p className="truncate font-display text-base font-semibold text-ink sm:text-lg">
+            {meta?.title ?? pageTitleFor(pathname)}
+          </p>
+          {subtitle && (
+            <p className={cn("truncate text-xs text-ink-muted", meta ? "block" : "hidden sm:block")}>{subtitle}</p>
           )}
         </div>
       </div>

@@ -29,6 +29,12 @@
   --color-chart-4: #cfe5de;
   --color-chart-5: #fe9a4e;
   --color-chart-track: #eef0ed;
+
+  /* Paystack-style "test mode" (unverified advertisers) */
+  --color-test-mode: #c2570c;
+  --color-test-mode-line: #f7931e;
+  --color-test-mode-soft: #fff5e8;
+  --color-test-mode-ink: #7a3a06;
   --color-verified: #059669;
   --color-amber: #d97706;
   --color-danger: #dc2626;

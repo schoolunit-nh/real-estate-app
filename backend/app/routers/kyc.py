@@ -14,10 +14,7 @@ from ..services.notifications import notify_user
 
 router = APIRouter(prefix="/api/kyc", tags=["kyc"])
 
-MANUAL_WAIT_MESSAGE = (
-    "Automated verification could not be completed. Your documents have been queued for manual review - "
-    "please allow up to 3 business days for verification."
-)
+MANUAL_WAIT_MESSAGE = "We're reviewing your documents. This takes up to 3 business days."
 
 
 class KycSubmitRequest(SQLModel):
@@ -148,7 +145,7 @@ def submit_kyc(
             user=user,
             category="kyc_verification",
             title="Identity verified",
-            body="Your advertiser identity has been verified via Mono.",
+            body="Your identity is verified. Your listings can now go live.",
             target_route="/studio/kyc",
         )
     else:
@@ -156,8 +153,8 @@ def submit_kyc(
             session,
             user=user,
             category="kyc_verification",
-            title="KYC queued for manual review",
-            body="Please allow up to 3 business days for admin verification.",
+            title="Identity check in review",
+            body="We're reviewing your documents. This takes up to 3 business days.",
             target_route="/studio/kyc",
         )
 

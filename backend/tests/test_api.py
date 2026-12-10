@@ -134,6 +134,106 @@ class RealEstatePlatformTests(unittest.TestCase):
         )
         self.assertEqual(denied.status_code, 403)
 
+    def test_registration_normalizes_and_validates_phone(self) -> None:
+        ok = self.client.post(
+            "/api/auth/register",
+            json={
+                "name": "Tunde Local",
+                "email": "tunde.local@example.com",
+                "phone": "0803 123 4567",
+                "password": "password123",
+                "role": "landlord",
+            },
+        )
+        self.assertEqual(ok.status_code, 201, ok.text)
+        self.assertEqual(ok.json()["user"]["phone"], "+2348031234567")
+
+        intl = self.client.post(
+            "/api/auth/register",
+            json={
+                "name": "Ama Abroad",
+                "email": "ama.abroad@example.com",
+                "phone": "+44 7911 123456",
+                "password": "password123",
+                "role": "customer",
+            },
+        )
+        self.assertEqual(intl.status_code, 201, intl.text)
+        self.assertEqual(intl.json()["user"]["phone"], "+447911123456")
+
+        for bad_phone, role in (("12345", "customer"), ("", "agent")):
+            bad = self.client.post(
+                "/api/auth/register",
+                json={
+                    "name": "Bad Phone",
+                    "email": f"bad.{role}@example.com",
+                    "phone": bad_phone,
+                    "password": "password123",
+                    "role": role,
+                    "agency_name": "Somewhere Realty",
+                },
+            )
+            self.assertEqual(bad.status_code, 400, bad.text)
+
+    def test_unverified_advertiser_cannot_go_live(self) -> None:
+        reg = self.client.post(
+            "/api/auth/register",
+            json={
+                "name": "New Landlord",
+                "email": "new.landlord@example.com",
+                "phone": "+2348031234567",
+                "password": "password123",
+                "role": "landlord",
+            },
+        )
+        self.assertEqual(reg.status_code, 201, reg.text)
+        self.assertFalse(reg.json()["user"]["is_verified_partner"])
+        h = {"Authorization": f"Bearer {reg.json()['token']}"}
+        draft = {
+            "title": "Test Mode Duplex",
+            "listing_type": "rent",
+            "property_type": "duplex",
+            "price_ngn": 5000000,
+            "rent_period": "yearly",
+            "state": "Lagos",
+            "city": "Lagos Island & Eti-Osa",
+            "area": "Oniru",
+        }
+
+        # Drafts are fine in test mode, but nothing can be sent for review.
+        direct = self.client.post("/api/properties", headers=h, json={**draft, "submit_for_review": True})
+        self.assertEqual(direct.status_code, 403, direct.text)
+        created = self.client.post("/api/properties", headers=h, json={**draft, "submit_for_review": False})
+        self.assertEqual(created.status_code, 201, created.text)
+        prop_id = created.json()["id"]
+        submit = self.client.post(f"/api/properties/{prop_id}/submit", headers=h)
+        self.assertEqual(submit.status_code, 403, submit.text)
+
+        # Even if a listing reaches the queue, an admin can't publish it until the owner is verified.
+        admin = self._login("admin@jajarent.com")
+        ah = {"Authorization": f"Bearer {admin['token']}"}
+        from app.models.property import Property
+
+        with Session(self.engine) as session:
+            prop = session.get(Property, prop_id)
+            prop.status = "pending_review"
+            session.add(prop)
+            session.commit()
+        approve = self.client.post(
+            f"/api/properties/{prop_id}/review", headers=ah, json={"decision": "approve", "notes": ""}
+        )
+        self.assertEqual(approve.status_code, 400, approve.text)
+
+        # Once their identity is verified the normal flow works.
+        user_id = reg.json()["user"]["id"]
+        verify = self.client.patch(f"/api/users/{user_id}", headers=ah, json={"is_verified_partner": True})
+        self.assertEqual(verify.status_code, 200, verify.text)
+        approve = self.client.post(
+            f"/api/properties/{prop_id}/review", headers=ah, json={"decision": "approve", "notes": ""}
+        )
+        self.assertEqual(approve.status_code, 200, approve.text)
+        self.assertEqual(approve.json()["status"], "published")
+
     def test_registration_rejects_blank_name(self) -> None:
         res = self.client.post(
             "/api/auth/register",

@@ -12,7 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { JajaRentMark } from "../../components/ui";
+import { JajaRentMark, PhoneInput, formatPhoneInternational, isValidPhone } from "../../components/ui";
 import { useAuth } from "../../lib/auth-context";
 import { cn } from "../../lib/format";
 import { peekPendingAction } from "../../lib/pending-action";
@@ -105,7 +105,7 @@ export function RegisterPage() {
       const user = await register({
         name: name.trim(),
         email: email.trim(),
-        phone: phone.trim(),
+        phone,
         password,
         role,
         agency_name: isAdvertiser && agencyName.trim() ? agencyName.trim() : undefined,
@@ -115,6 +115,7 @@ export function RegisterPage() {
       const message = err instanceof Error ? err.message : "Registration failed";
       setError(message);
       if (/email|password/i.test(message)) setStep("account");
+      else if (/phone/i.test(message)) setStep(isAdvertiser ? "business" : "account");
     } finally {
       setLoading(false);
     }
@@ -134,14 +135,22 @@ export function RegisterPage() {
       setError("Passwords don't match.");
       return;
     }
+    if (!isAdvertiser && phone && !isValidPhone(phone)) {
+      setError("That phone number doesn't look right for the selected country. Leave it blank or fix it.");
+      return;
+    }
     if (isAdvertiser) goTo("business");
     else void createAccount();
   }
 
   function handleBusinessSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (phone.replace(/\D/g, "").length < 7) {
-      setError("Enter a phone number buyers and our team can reach you on.");
+    if (!isValidPhone(phone)) {
+      setError(
+        phone
+          ? "That phone number doesn't look right for the selected country."
+          : "Enter a phone number buyers and our team can reach you on.",
+      );
       return;
     }
     if (role === "agent" && !agencyName.trim()) {
@@ -174,7 +183,7 @@ export function RegisterPage() {
               {step === "role"
                 ? "Pick the account type that fits you. Landlords and agents take three quick steps."
                 : isAdvertiser
-                  ? "Set up your advertiser account. Listings go live after a quick admin review."
+                  ? "Set up your account. Your listings go live once you've verified your identity."
                   : "Save homes, book viewings and make offers in minutes."}
             </p>
           </div>
@@ -182,12 +191,16 @@ export function RegisterPage() {
 
         {/* Stepper (advertisers only) */}
         {isAdvertiser && step !== "role" && (
-          <ol className="mb-6 flex items-center gap-2" aria-label="Signup progress">
+          <ol className="mx-auto mb-6 flex max-w-md items-center justify-center gap-2" aria-label="Signup progress">
             {ADVERTISER_STEPS.map((s, idx) => {
               const done = idx < stepIndex;
               const current = idx === stepIndex;
               return (
-                <li key={s.key} className="flex flex-1 items-center gap-2" aria-current={current ? "step" : undefined}>
+                <li
+                  key={s.key}
+                  className={cn("flex items-center gap-2", idx < ADVERTISER_STEPS.length - 1 ? "flex-1" : "shrink-0")}
+                  aria-current={current ? "step" : undefined}
+                >
                   <span
                     className={cn(
                       "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
@@ -304,7 +317,7 @@ export function RegisterPage() {
               />
             </label>
 
-            <div className={cn("grid gap-3", !isAdvertiser && "sm:grid-cols-2")}>
+            <div className="grid gap-3">
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-ink">Email address</span>
                 <input
@@ -318,19 +331,12 @@ export function RegisterPage() {
                 />
               </label>
               {!isAdvertiser && (
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-ink">
+                <div className="space-y-1.5">
+                  <label htmlFor="register-phone" className="block text-xs font-medium text-ink">
                     Phone <span className="font-normal text-ink-faint">(Optional)</span>
-                  </span>
-                  <input
-                    type="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+234 80..."
-                    className="input-field"
-                  />
-                </label>
+                  </label>
+                  <PhoneInput id="register-phone" value={phone} onChange={setPhone} />
+                </div>
               )}
             </div>
 
@@ -375,21 +381,15 @@ export function RegisterPage() {
         {/* Step 2 — business profile (advertisers) */}
         {step === "business" && (
           <form onSubmit={handleBusinessSubmit} className="space-y-4">
-            <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-ink">Business phone</span>
-              <input
-                type="tel"
-                required
-                autoComplete="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+234 80..."
-                className="input-field"
-              />
+            <div className="space-y-1.5">
+              <label htmlFor="register-business-phone" className="block text-xs font-medium text-ink">
+                Business phone
+              </label>
+              <PhoneInput id="register-business-phone" value={phone} onChange={setPhone} required />
               <span className="block text-[11px] text-ink-faint">
                 Shown to buyers who enquire about your listings and used for viewing reminders.
               </span>
-            </label>
+            </div>
 
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-ink">
@@ -419,7 +419,7 @@ export function RegisterPage() {
                 { label: "Account type", value: roleCard.title, edit: "role" as Step },
                 { label: "Name", value: name, edit: "account" as Step },
                 { label: "Email", value: email, edit: "account" as Step },
-                { label: "Phone", value: phone, edit: "business" as Step },
+                { label: "Phone", value: formatPhoneInternational(phone), edit: "business" as Step },
                 ...(agencyName.trim()
                   ? [{ label: role === "agent" ? "Agency" : "Holdings", value: agencyName, edit: "business" as Step }]
                   : []),
@@ -444,12 +444,12 @@ export function RegisterPage() {
               <p className="text-xs font-semibold text-ink">What happens next</p>
               <ol className="mt-2 space-y-2 text-[11px] text-ink-muted">
                 <li className="flex gap-2">
-                  <Building2 size={14} className="shrink-0 text-brand" /> Your Studio opens and you can start
-                  creating listing drafts straight away.
+                  <Building2 size={14} className="shrink-0 text-brand" /> Your Studio opens in test mode: you
+                  can create listing drafts straight away.
                 </li>
                 <li className="flex gap-2">
-                  <BadgeCheck size={14} className="shrink-0 text-brand" /> Verify your identity (KYC) to earn the
-                  verified-advertiser badge.
+                  <BadgeCheck size={14} className="shrink-0 text-brand" /> Verify your identity to go live and
+                  earn the verified badge. It takes up to 3 business days.
                 </li>
                 <li className="flex gap-2">
                   <ClipboardCheck size={14} className="shrink-0 text-brand" /> Each listing is checked by our admin

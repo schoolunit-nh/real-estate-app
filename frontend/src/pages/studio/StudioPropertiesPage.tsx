@@ -29,6 +29,8 @@ export function StudioPropertiesPage() {
   const [promoteTarget, setPromoteTarget] = useState<Property | null>(null);
   const [promoteBusy, setPromoteBusy] = useState(false);
   const [promoteError, setPromoteError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
 
   function load() {
     propertiesApi
@@ -96,6 +98,20 @@ export function StudioPropertiesPage() {
         }
       />
 
+      {actionError && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-danger">
+          {actionError}
+          {/verify your identity/i.test(actionError) && (
+            <>
+              {" "}
+              <Link to="/studio/kyc" className="font-semibold underline">
+                Verify now
+              </Link>
+            </>
+          )}
+        </p>
+      )}
+
       {items.length === 0 ? (
         <EmptyState
           icon={<Building2 size={20} />}
@@ -153,11 +169,20 @@ export function StudioPropertiesPage() {
                   {(prop.status === "draft" || prop.status === "changes_requested") && (
                     <button
                       type="button"
+                      disabled={submittingId === prop.id}
                       onClick={async () => {
-                        await propertiesApi.submitForReview(prop.id);
-                        load();
+                        setActionError("");
+                        setSubmittingId(prop.id);
+                        try {
+                          await propertiesApi.submitForReview(prop.id);
+                          load();
+                        } catch (err) {
+                          setActionError(err instanceof Error ? err.message : "Could not submit this listing.");
+                        } finally {
+                          setSubmittingId(null);
+                        }
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-white hover:opacity-90"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                     >
                       <Send size={12} /> Submit Review
                     </button>

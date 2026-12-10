@@ -12,6 +12,7 @@ from .rbac import (
     get_home_route,
     get_role_permissions,
 )
+from .services.phone import normalize_phone
 from .schemas.auth import (
     AuthResponse,
     LoginRequest,
@@ -66,6 +67,13 @@ def register(payload: RegisterRequest, session: Session = Depends(get_session)):
     if not payload.name.strip():
         raise HTTPException(status_code=400, detail="Full name is required")
 
+    try:
+        phone = normalize_phone(payload.phone)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if payload.role in {"landlord", "agent"} and not phone:
+        raise HTTPException(status_code=400, detail="A phone number is required for landlords and agents")
+
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
@@ -74,7 +82,7 @@ def register(payload: RegisterRequest, session: Session = Depends(get_session)):
         id=new_id(),
         name=payload.name.strip(),
         email=email,
-        phone=payload.phone.strip(),
+        phone=phone,
         role=payload.role,
         password_hash=hash_password(payload.password),
         agency_name=payload.agency_name.strip() if payload.agency_name else None,

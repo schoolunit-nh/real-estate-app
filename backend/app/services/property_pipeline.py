@@ -137,6 +137,11 @@ def create_property_draft(session: Session, creator: User, payload: PropertyCrea
     if agent_id:
         _validate_partner(session, agent_id, "agent")
 
+    if payload.submit_for_review and not advertiser_can_publish(creator):
+        raise HTTPException(
+            status_code=403,
+            detail="Verify your identity before submitting listings for review. Save it as a draft for now.",
+        )
     initial_status = "pending_review" if payload.submit_for_review else "draft"
     now = datetime.utcnow()
     state = payload.state.strip()
@@ -286,6 +291,16 @@ def update_property_listing(
     return prop
 
 
+def advertiser_can_publish(user: User) -> bool:
+    """Landlords and agents stay in "test mode" (nothing goes live) until their KYC is verified.
+
+    Approved KYC sets ``is_verified_partner``; staff accounts are never gated.
+    """
+    if user.role not in {"landlord", "agent"}:
+        return True
+    return bool(user.is_verified_partner)
+
+
 def submit_property_for_review(session: Session, actor: User, prop: Property) -> Property:
     if not user_owns_or_linked(actor, prop):
         raise HTTPException(status_code=403, detail="You cannot submit this property")
@@ -293,6 +308,11 @@ def submit_property_for_review(session: Session, actor: User, prop: Property) ->
         raise HTTPException(
             status_code=400,
             detail=f"Property in '{prop.status}' status cannot be submitted for review",
+        )
+    if not advertiser_can_publish(actor):
+        raise HTTPException(
+            status_code=403,
+            detail="Verify your identity before submitting listings for review.",
         )
     prev = prop.status
     now = utc_now()
@@ -316,6 +336,14 @@ def review_property(
         raise HTTPException(status_code=400, detail="Closed properties cannot be reviewed or re-published")
     if payload.decision in {"request_changes", "reject"} and not payload.notes.strip():
         raise HTTPException(status_code=400, detail="Please include review notes for the uploader")
+
+    if payload.decision == "approve":
+        owner = session.get(User, prop.created_by_id)
+        if owner is not None and not advertiser_can_publish(owner):
+            raise HTTPException(
+                status_code=400,
+                detail="The owner of this listing hasn't verified their identity yet, so it can't be published.",
+            )
 
     prev = prop.status
     now = utc_now()
