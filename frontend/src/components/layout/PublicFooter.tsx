@@ -51,7 +51,7 @@ export function PublicFooter() {
               </Link>
             </li>
             <li>
-              <Link to="/register" className="hover:text-ink">
+              <Link to="/register?role=landlord" className="hover:text-ink">
                 Register as Agent / Landlord
               </Link>
             </li>

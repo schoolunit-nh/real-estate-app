@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { GlassBentoCard } from "../../components/ui";
+import { GlassBentoCard, PageHeader } from "../../components/ui";
 import { catalogApi } from "../../lib/api";
 import { cn } from "../../lib/format";
 import {
@@ -197,46 +197,30 @@ export function AdminIntegrationsPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-ink">
-            Third-Party Services &amp; Integrations
-          </h1>
-          <p className="text-sm text-ink-muted">
-            Live configuration overview of equipped maps, payments, KYC, email, push, and infrastructure.
-            {appMeta ? ` (${appMeta.app_name} v${appMeta.app_version})` : ""}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={load}
-          disabled={loading}
-          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-xs font-medium text-ink hover:border-ink disabled:opacity-50"
-        >
-          <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh Status
-        </button>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="Third-Party Services"
+        description={`Maps, payments, identity checks, email and storage providers${
+          appMeta ? ` · ${appMeta.app_name} v${appMeta.app_version}` : ""
+        }`}
+        actions={
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone disabled:opacity-50 sm:w-auto"
+          >
+            <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
+          </button>
+        }
+      />
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <GlassBentoCard className="p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Equipped Map</p>
-          <p className="mt-1 truncate text-sm font-semibold text-ink">{equippedMap.provider}</p>
-        </GlassBentoCard>
-        <GlassBentoCard className="p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Connected</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-emerald-700">{connectedCount}</p>
-        </GlassBentoCard>
-        <GlassBentoCard className="p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Fallback Mode</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-amber-700">{fallbackCount}</p>
-        </GlassBentoCard>
-        <GlassBentoCard className="p-4">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-ink-faint">Not Configured</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-rose-700">{unconfiguredCount}</p>
-        </GlassBentoCard>
-      </div>
+      <p className="text-xs text-ink-muted">
+        <strong className="font-semibold text-chart-1">{connectedCount}</strong> connected ·{" "}
+        <strong className="font-semibold text-amber-700">{fallbackCount}</strong> on fallback ·{" "}
+        <strong className="font-semibold text-red-700">{unconfiguredCount}</strong> not configured · Map:{" "}
+        {equippedMap.provider}
+      </p>
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">

@@ -62,8 +62,8 @@ export const reviewsApi = {
     apiRequest<ReviewSummary>(`/api/reviews/agent/${agentId}`),
   listMine: () => apiRequest<ReviewItem[]>("/api/reviews/mine"),
   listMyAgentReviews: () => apiRequest<ReviewItem[]>("/api/reviews/my-agent-reviews"),
-  listModerationQueue: (status?: string) =>
-    apiRequest<ReviewItem[]>(`/api/reviews/admin/queue${buildQuery({ status })}`),
+  listModerationQueue: (status?: string, page: { limit?: number; offset?: number } = {}) =>
+    apiRequest<ReviewItem[]>(`/api/reviews/admin/queue${buildQuery({ status, ...page })}`),
   moderate: (reviewId: string, payload: { decision: "publish" | "hold" | "remove"; notes?: string }) =>
     apiRequest<ReviewItem>(`/api/reviews/${reviewId}/moderate`, {
       method: "POST",

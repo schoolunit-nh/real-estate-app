@@ -63,6 +63,8 @@ def register(payload: RegisterRequest, session: Session = Depends(get_session)):
         raise HTTPException(status_code=400, detail="Valid email address is required")
     if len(payload.password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    if not payload.name.strip():
+        raise HTTPException(status_code=400, detail="Full name is required")
 
     existing = session.exec(select(User).where(User.email == email)).first()
     if existing:

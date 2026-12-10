@@ -10,6 +10,7 @@ import {
 } from "../../features/deals";
 import { offersApi, propertiesApi, transactionsApi, usersApi } from "../../lib/api";
 import type { Offer, Property, Transaction, UserSummary } from "../../types";
+import { PageHeader } from "../../components/ui";
 
 const INITIAL_FILTERS: LedgerFilterState = {
   q: "",
@@ -70,25 +71,20 @@ export function AdminBuyerLedgerPage() {
   }, [loadLedger]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-ink">
-            Admin Buyer & Tenant Ledger
-          </h1>
-          <p className="text-sm text-ink-muted">
-            Full audit log of who bought or rented every property, total ₦ fees paid, and pending
-            offline confirmations.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setRecordOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-xs font-medium text-white hover:opacity-90"
-        >
-          <Plus size={14} /> Record Offline Sale / Rental
-        </button>
-      </div>
+    <div className="space-y-4 sm:space-y-5">
+      <PageHeader
+        title="Buyer & Tenant Ledger"
+        description="Closed sales and rentals, plus offline payments waiting for confirmation."
+        actions={
+          <button
+            type="button"
+            onClick={() => setRecordOpen(true)}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3.5 py-2.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-brand-hover sm:w-auto"
+          >
+            <Plus size={14} /> Record offline deal
+          </button>
+        }
+      />
 
       <PendingConfirmationsStrip offers={pendingOffers} onConfirmed={loadAll} />
 

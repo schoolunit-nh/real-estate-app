@@ -45,6 +45,102 @@ class RealEstatePlatformTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200, res.text)
         return res.json()
 
+    def test_admin_analytics_exposes_dashboard_breakdowns(self) -> None:
+        admin_auth = self._login("admin@jajarent.com")
+        headers = {"Authorization": f"Bearer {admin_auth['token']}"}
+        res = self.client.get("/api/analytics/admin", headers=headers)
+        self.assertEqual(res.status_code, 200, res.text)
+        data = res.json()
+
+        self.assertEqual(set(data["role_breakdown"]), {"admin", "landlord", "agent", "customer"})
+        self.assertEqual(sum(data["role_breakdown"].values()), data["total_users"])
+        self.assertEqual(len(data["monthly_series"]), 12)
+        latest = data["monthly_series"][-1]
+        for key in ("label", "listings_created", "listings_published", "deals_closed", "gmv_ngn"):
+            self.assertIn(key, latest)
+        # Seeded listings are created "now", so the current month must carry them.
+        self.assertGreater(latest["listings_created"], 0)
+        self.assertLessEqual(data["new_users_30d"], data["total_users"])
+        self.assertIsInstance(data["kyc_pending_count"], int)
+        self.assertIsInstance(data["ops_open_count"], int)
+        self.assertTrue(all("listing_type" in row for row in data["listing_type_breakdown"]))
+
+        customer_auth = self._login("customer@jajarent.com")
+        forbidden = self.client.get(
+            "/api/analytics/admin",
+            headers={"Authorization": f"Bearer {customer_auth['token']}"},
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+    def test_admin_users_paged_search_filters_and_totals(self) -> None:
+        admin = self._login("admin@jajarent.com")
+        h = {"Authorization": f"Bearer {admin['token']}"}
+
+        everyone = self.client.get("/api/users", headers=h).json()
+        first = self.client.get("/api/users/paged?limit=2&offset=0", headers=h)
+        self.assertEqual(first.status_code, 200, first.text)
+        body = first.json()
+        self.assertEqual(body["total"], len(everyone))
+        self.assertEqual(len(body["items"]), min(2, len(everyone)))
+        self.assertEqual((body["limit"], body["offset"]), (2, 0))
+
+        # Pages don't overlap and together cover every account.
+        seen = []
+        offset = 0
+        while offset < body["total"]:
+            page = self.client.get(f"/api/users/paged?limit=2&offset={offset}", headers=h).json()
+            seen.extend(u["id"] for u in page["items"])
+            offset += 2
+        self.assertEqual(sorted(seen), sorted(u["id"] for u in everyone))
+
+        agents = self.client.get("/api/users/paged?role=agent", headers=h).json()
+        self.assertTrue(agents["items"])
+        self.assertTrue(all(u["role"] == "agent" for u in agents["items"]))
+
+        search = self.client.get("/api/users/paged?q=ADMIN@jajarent", headers=h).json()
+        self.assertIn("admin@jajarent.com", [u["email"] for u in search["items"]])
+
+        active = self.client.get("/api/users/paged?status=active", headers=h).json()
+        self.assertTrue(all(u["is_active"] and not u.get("is_suspended") for u in active["items"]))
+        self.assertEqual(self.client.get("/api/users/paged?status=bogus", headers=h).status_code, 400)
+        self.assertEqual(self.client.get("/api/users/paged?limit=500", headers=h).status_code, 422)
+
+        customer = self._login("customer@jajarent.com")
+        forbidden = self.client.get(
+            "/api/users/paged", headers={"Authorization": f"Bearer {customer['token']}"}
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+    def test_ops_queue_counts_match_list_endpoints(self) -> None:
+        admin = self._login("admin@jajarent.com")
+        h = {"Authorization": f"Bearer {admin['token']}"}
+
+        res = self.client.get("/api/ops/queue-counts", headers=h)
+        self.assertEqual(res.status_code, 200, res.text)
+        counts = res.json()
+        for status in ("open", "resolved"):
+            rows = self.client.get(f"/api/ops/cases?status={status}&limit=300", headers=h).json()
+            self.assertEqual(counts[f"cases_{status}"], len(rows))
+        for status in ("pending_moderation", "held", "published", "removed"):
+            rows = self.client.get(
+                f"/api/reviews/admin/queue?status={status}&limit=300", headers=h
+            ).json()
+            self.assertEqual(counts[f"reviews_{status}"], len(rows))
+
+        customer = self._login("customer@jajarent.com")
+        denied = self.client.get(
+            "/api/ops/queue-counts",
+            headers={"Authorization": f"Bearer {customer['token']}"},
+        )
+        self.assertEqual(denied.status_code, 403)
+
+    def test_registration_rejects_blank_name(self) -> None:
+        res = self.client.post(
+            "/api/auth/register",
+            json={"name": "   ", "email": "blank@jajarent.com", "password": "password123", "role": "agent"},
+        )
+        self.assertEqual(res.status_code, 400, res.text)
+
     def test_rbac_config_and_registration_guards(self) -> None:
         rbac = self.client.get("/api/auth/rbac")
         self.assertEqual(rbac.status_code, 200)

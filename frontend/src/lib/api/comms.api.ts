@@ -2,7 +2,9 @@ import type {
   InquiryMessage,
   InquiryThread,
   Role,
+  UserPage,
   UserPublic,
+  UserStatusFilter,
   UserSummary,
 } from "../../types";
 import { API_BASE, apiRequest, buildQuery, getToken } from "./client";
@@ -12,6 +14,13 @@ export const usersApi = {
     apiRequest<UserSummary[]>(`/api/users/directory${buildQuery({ role })}`),
   listAll: (role?: Role) =>
     apiRequest<UserPublic[]>(`/api/users${buildQuery({ role })}`),
+  listPage: (params: {
+    q?: string;
+    role?: Role | "";
+    status?: UserStatusFilter | "";
+    limit?: number;
+    offset?: number;
+  }) => apiRequest<UserPage>(`/api/users/paged${buildQuery(params)}`),
   updateAdmin: (
     id: string,
     payload: {

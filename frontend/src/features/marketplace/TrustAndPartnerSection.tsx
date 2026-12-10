@@ -54,7 +54,7 @@ export function TrustAndPartnerSection() {
           </p>
         </div>
         <Link
-          to="/register"
+          to="/register?role=landlord"
           className="inline-flex shrink-0 items-center gap-2 rounded-full bg-brand-orange px-5 py-3 text-xs font-semibold text-brand transition-colors hover:bg-[#ffa864]"
         >
           List Your Property <ArrowUpRight size={14} />

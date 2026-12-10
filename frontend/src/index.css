@@ -7,7 +7,7 @@
 
   --color-canvas: #ffffff;
   --color-stone: #f6f6f3;
-  --color-dashboard: #efefe9;
+  --color-dashboard: #f2f3f1;
   --color-ink: #0f1c18;
   --color-ink-muted: #52525b;
   --color-ink-faint: #71717a;
@@ -21,6 +21,14 @@
   --color-brand-orange-deep: #d97226;
 
   --color-accent: #023a2f;
+
+  /* Dashboard chart palette (teal / amber family, derived from the brand) */
+  --color-chart-1: #0f5b4c;
+  --color-chart-2: #e9b13b;
+  --color-chart-3: #6bb5a3;
+  --color-chart-4: #cfe5de;
+  --color-chart-5: #fe9a4e;
+  --color-chart-track: #eef0ed;
   --color-verified: #059669;
   --color-amber: #d97706;
   --color-danger: #dc2626;
@@ -58,6 +66,26 @@
     letter-spacing: -0.02em;
   }
 
+  /*
+   * Dashboard type scale: a notch smaller than the marketing site for a denser,
+   * more professional feel. Toggled on <html> by DashboardLayout so portaled
+   * drawers/modals pick it up too. Only font sizes change; spacing is untouched.
+   */
+  html.dash-scope {
+    --text-xs: 0.6875rem;
+    --text-sm: 0.8125rem;
+    --text-base: 0.875rem;
+    --text-lg: 1rem;
+    --text-xl: 1.0625rem;
+    --text-2xl: 1.25rem;
+    --text-3xl: 1.5rem;
+    --text-4xl: 1.75rem;
+  }
+
+  html.dash-scope .input-field {
+    font-size: 0.8125rem;
+  }
+
   ::selection {
     background: rgba(2, 58, 47, 0.14);
     color: #023a2f;
@@ -86,11 +114,17 @@
 
 @layer components {
   .glass-bento {
-    background: rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(10, 10, 10, 0.08);
-    box-shadow: 0 14px 36px -14px rgba(10, 10, 10, 0.09);
+    background: #ffffff;
+    border: 1px solid rgba(10, 10, 10, 0.07);
+    box-shadow: 0 1px 2px rgba(10, 10, 10, 0.03), 0 8px 24px -16px rgba(10, 10, 10, 0.12);
+  }
+
+  /* Flat white dashboard card used by the analytics widgets */
+  .dash-card {
+    border-radius: 1.125rem;
+    background: #ffffff;
+    border: 1px solid rgba(10, 10, 10, 0.07);
+    box-shadow: 0 1px 2px rgba(10, 10, 10, 0.03), 0 8px 24px -16px rgba(10, 10, 10, 0.12);
   }
 
   .glass-bento-dark {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { GlassBentoCard } from "../../components/ui";
+import { GlassBentoCard, PageHeader } from "../../components/ui";
 import { InquiryChatPane, InquiryThreadList } from "../../features/messages";
 import { inquiriesApi } from "../../lib/api";
 import type { InquiryMessage, InquiryThread } from "../../types";
@@ -60,13 +60,8 @@ export function MessagesPage() {
   const activeThread = threads.find((t) => t.id === selectedId) ?? null;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-ink">Property Inquiries</h1>
-        <p className="text-sm text-ink-muted">
-          Live WebSocket messaging between Buyers/Tenants, Agents, and Landlords.
-        </p>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader title="Messages" description="Conversations about listings, offers and viewings." />
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
@@ -77,7 +72,7 @@ export function MessagesPage() {
       <GlassBentoCard className="overflow-hidden p-0">
         <div className="grid md:grid-cols-12">
           <div
-            className={`border-b border-line md:col-span-4 md:block md:border-r md:border-b-0 ${
+            className={`min-w-0 border-b border-line md:col-span-4 md:block md:border-r md:border-b-0 ${
               mobileShowChat ? "hidden" : "block"
             }`}
           >
@@ -97,7 +92,7 @@ export function MessagesPage() {
               />
             )}
           </div>
-          <div className={`md:col-span-8 md:block ${mobileShowChat ? "block" : "hidden"}`}>
+          <div className={`min-w-0 md:col-span-8 md:block ${mobileShowChat ? "block" : "hidden"}`}>
             <div className="flex items-center gap-2 border-b border-line bg-stone/60 px-4 py-2.5 md:hidden">
               <button
                 type="button"

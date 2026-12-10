@@ -51,7 +51,7 @@ export function ReviewInspectorPane({ property, onReviewed }: ReviewInspectorPan
     <GlassBentoCard className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <StatusPill status={property.status} />
             <TitleBadge docType={property.title_document_type} verified={titleVerified} />
           </div>

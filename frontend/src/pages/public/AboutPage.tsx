@@ -149,7 +149,7 @@ export function AboutPage() {
             Browse Homes <ArrowRight size={14} />
           </Link>
           <Link
-            to="/register"
+            to="/register?role=landlord"
             className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-3 text-xs font-semibold text-white transition-colors hover:bg-white/20"
           >
             List Your Property

@@ -26,7 +26,7 @@ const SERVICES = [
     num: "04.",
     title: "Off-Plan & Landlord Advisory",
     body: "Partner landlords and licensed agencies collaborate inside the Uploader Studio to stage drafts, coordinate inspections, and track closed transactions.",
-    to: "/register",
+    to: "/register?role=landlord",
   },
 ];
 

@@ -1,16 +1,7 @@
 import { useEffect, useState } from "react";
 import { Ban, Pencil, RotateCcw, Star, Trash2 } from "lucide-react";
-import { Link } from "react-router-dom";
-import {
-  Combobox,
-  GlassBentoCard,
-  Modal,
-  NairaPrice,
-  PaginationBar,
-  StatusPill,
-  TitleBadge,
-  type ComboboxOption,
-} from "../../components/ui";
+import { Link, useSearchParams } from "react-router-dom";
+import { Combobox, GlassBentoCard, Modal, NairaPrice, PageHeader, PaginationBar, StatusPill, TitleBadge, type ComboboxOption } from "../../components/ui";
 import { propertiesApi } from "../../lib/api";
 import { getPropertyCoverThumb } from "../../lib/media";
 import type { Property } from "../../types";
@@ -31,7 +22,11 @@ const STATUS_OPTS: ComboboxOption[] = [
 const ADMIN_PAGE_SIZE = 20;
 
 export function AdminPropertiesPage() {
-  const [status, setStatus] = useState("");
+  const [searchParams] = useSearchParams();
+  const initialStatus = searchParams.get("status") ?? "";
+  const [status, setStatus] = useState(
+    STATUS_OPTS.some((opt) => opt.value === initialStatus) ? initialStatus : "",
+  );
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
   const [page, setPage] = useState(1);
@@ -129,35 +124,34 @@ export function AdminPropertiesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-ink">All Properties</h1>
-          <p className="text-sm text-ink-muted">
-            Full cross-role visibility, moderation, suspension, and removal controls.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <input
-            type="text"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search title or district..."
-            className="min-h-[42px] rounded-xl border border-line bg-white px-3.5 py-2 text-sm"
-          />
-          <div className="w-full sm:w-48">
-            <Combobox
-              options={STATUS_OPTS}
-              value={status}
-              onChange={(v) => {
-                setStatus(v);
-                setPage(1);
-              }}
-              placeholder="Filter status"
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="All Properties"
+        description="Search, feature, suspend or remove any listing."
+        actions={
+          <>
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search title or area..."
+              aria-label="Search properties"
+              className="input-field min-h-[40px] w-full py-2 sm:w-60"
             />
-          </div>
-        </div>
-      </div>
+            <div className="w-full sm:w-48">
+              <Combobox
+                options={STATUS_OPTS}
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+                placeholder="All stages"
+              />
+            </div>
+          </>
+        }
+      />
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
@@ -165,8 +159,8 @@ export function AdminPropertiesPage() {
         </div>
       )}
 
-      {/* Mobile Card List (replaces horizontal scroll table on phones) */}
-      <div className="space-y-3 md:hidden">
+      {/* Card list below xl: the table needs ~880px, more than the content column has beside the sidebar */}
+      <div className="grid gap-3 md:grid-cols-2 xl:hidden">
         {items.map((p) => {
           const isClosed = p.status === "sold" || p.status === "rented";
           const isSuspended = p.status === "suspended";
@@ -263,7 +257,7 @@ export function AdminPropertiesPage() {
       </div>
 
       {/* Desktop Table */}
-      <GlassBentoCard className="hidden overflow-hidden p-0 md:block">
+      <GlassBentoCard className="hidden overflow-hidden p-0 xl:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] border-collapse text-left text-sm">
             <thead>

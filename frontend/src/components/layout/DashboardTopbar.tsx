@@ -1,5 +1,5 @@
-import { LogOut, Plus, Store } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Plus, Store } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../lib/auth-context";
 import { NotificationBell } from "./NotificationBell";
 
@@ -7,17 +7,56 @@ interface DashboardTopbarProps {
   onOpenMobileMenu?: () => void;
 }
 
+const PAGE_TITLES: [RegExp, string][] = [
+  [/^\/admin\/?$/, "Dashboard"],
+  [/^\/admin\/reviews/, "Review Pipeline"],
+  [/^\/admin\/ops/, "Ops Review Queue"],
+  [/^\/admin\/ledger/, "Buyer Ledger"],
+  [/^\/admin\/properties/, "All Properties"],
+  [/^\/admin\/amenities/, "Amenities"],
+  [/^\/admin\/integrations/, "Third-Party Services"],
+  [/^\/admin\/users/, "Users & Roles"],
+  [/^\/admin\/kyc/, "Advertiser KYC"],
+  [/^\/studio\/?$/, "Studio"],
+  [/^\/studio\/properties\/new/, "New Draft"],
+  [/^\/studio\/properties\/[^/]+\/edit/, "Edit Listing"],
+  [/^\/studio\/properties/, "My Listings"],
+  [/^\/studio\/deals/, "Offers & Viewings"],
+  [/^\/studio\/kyc/, "Identity Verification"],
+  [/^\/account/, "My Portal"],
+  [/^\/messages/, "Messages"],
+];
+
+function pageTitleFor(pathname: string): string {
+  return PAGE_TITLES.find(([pattern]) => pattern.test(pathname))?.[1] ?? "Workspace";
+}
+
+function initials(name?: string): string {
+  if (!name) return "?";
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join("") || "?"
+  );
+}
+
 export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
-  const { user, hasPermission, logout } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const { pathname } = useLocation();
+  const canCreateDraft = hasPermission("properties.create_draft") && !pathname.startsWith("/studio/properties/new");
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-black/[0.07] bg-white/65 px-4 backdrop-blur-xl sm:px-8">
-      <div className="flex items-center gap-2.5 sm:gap-3">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/90 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+      {/* Left: menu + page title. min-w-0 lets the title truncate instead of pushing actions off-screen. */}
+      <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white/80 text-ink transition-colors hover:bg-white lg:hidden"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:bg-stone lg:hidden"
         >
           <svg
             width="16"
@@ -34,41 +73,42 @@ export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
             <path d="M2.5 12h11" />
           </svg>
         </button>
-        <span className="inline-flex items-center rounded-full bg-black/5 px-3 py-1 text-xs font-medium capitalize text-ink">
-          Workspace
-        </span>
-        {user?.agency_name && (
-          <span className="hidden text-xs text-ink-muted sm:inline">· {user.agency_name}</span>
-        )}
+        <div className="min-w-0">
+          <p className="truncate font-display text-base font-semibold text-ink sm:text-lg">{pageTitleFor(pathname)}</p>
+          {user?.agency_name && (
+            <p className="hidden truncate text-[11px] text-ink-faint sm:block">{user.agency_name}</p>
+          )}
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-2.5">
+      {/* Right: actions. Labels collapse to icons on narrow screens; "Add Draft" becomes a FAB on phones. */}
+      <div className="flex shrink-0 items-center gap-2">
         <Link
           to="/properties"
           aria-label="Marketplace"
           title="Marketplace"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-black/10 bg-white/80 text-ink transition-colors hover:bg-white sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs sm:font-medium"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:bg-stone md:h-9 md:w-auto md:gap-1.5 md:px-3.5 md:text-xs md:font-medium"
         >
           <Store size={14} />
-          <span className="hidden sm:inline">Marketplace</span>
+          <span className="hidden md:inline">Marketplace</span>
         </Link>
         <NotificationBell />
-        {hasPermission("properties.create_draft") && (
+        {canCreateDraft && (
           <Link
             to="/studio/properties/new"
-            className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-hover"
+            className="hidden h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-medium text-white transition-colors hover:bg-brand-hover sm:inline-flex"
           >
             <Plus size={14} /> Add Draft
           </Link>
         )}
-        <button
-          type="button"
-          onClick={logout}
-          className="inline-flex items-center rounded-full border border-black/10 bg-white/80 p-2 text-ink-muted hover:text-danger lg:hidden"
-          aria-label="Sign out"
-        >
-          <LogOut size={14} />
-        </button>
+        {user && (
+          <span
+            title={user.name}
+            className="hidden h-9 w-9 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white lg:inline-flex"
+          >
+            {initials(user.name)}
+          </span>
+        )}
       </div>
     </header>
   );

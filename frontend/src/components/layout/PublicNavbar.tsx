@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, LogIn, MessageSquare, Search, X } from "lucide-react";
+import { ArrowUpRight, LayoutDashboard, LogIn, MessageSquare, Search, X } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { JajaRentBrand } from "../ui";
 import { UnifiedWhereInput } from "../../features/marketplace/UnifiedWhereInput";
@@ -220,7 +220,7 @@ export function PublicNavbar() {
             <Link
               to="/about"
               className={cn(
-                "rounded-full px-3 py-1.5 text-sm font-medium transition-colors lg:hidden",
+                "hidden rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:inline-flex lg:hidden",
                 location.pathname === "/about"
                   ? "font-semibold text-ink underline decoration-brand decoration-2 underline-offset-8"
                   : "text-ink-muted hover:text-ink",
@@ -231,7 +231,7 @@ export function PublicNavbar() {
           </>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {/* {!user && (
             <Link
               to="/register"
@@ -251,10 +251,12 @@ export function PublicNavbar() {
               </Link>
               <Link
                 to={homeRoute}
-                className="inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-brand-hover"
+                aria-label="Dashboard"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3 text-xs font-medium text-white transition-colors hover:bg-brand-hover sm:px-4"
               >
-                <span>Dashboard</span>
-                <ArrowUpRight size={14} />
+                <span className="hidden sm:inline">Dashboard</span>
+                <LayoutDashboard size={14} className="sm:hidden" />
+                <ArrowUpRight size={14} className="hidden sm:block" />
               </Link>
             </>
           ) : !isAuthPage ? (

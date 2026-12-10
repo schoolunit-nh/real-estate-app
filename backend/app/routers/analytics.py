@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import datetime, timedelta
 from typing import Any, Dict, List
 from urllib.parse import urlparse
 
@@ -9,11 +10,28 @@ from sqlmodel import Session, or_, select
 from ..config import get_settings
 from ..database import get_session
 from ..models.deal import Inspection, Offer, Transaction
+from ..models.kyc import AdvertiserKycSubmission
+from ..models.ops import OpsReviewCase
 from ..models.property import Property
 from ..models.user import User
 from ..rbac import require_permission
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+
+MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _month_buckets(now: datetime, months: int = 12) -> List[tuple]:
+    """Return (year, month) tuples for the trailing `months` calendar months, oldest first."""
+    buckets: List[tuple] = []
+    year, month = now.year, now.month
+    for _ in range(months):
+        buckets.append((year, month))
+        month -= 1
+        if month == 0:
+            month = 12
+            year -= 1
+    return list(reversed(buckets))
 
 
 @router.get("/admin")
@@ -38,6 +56,54 @@ def get_admin_analytics(
     total_users = session.exec(select(func.count(User.id))).one()
     total_views = session.exec(select(func.coalesce(func.sum(Property.views_count), 0))).one()
 
+    now = datetime.utcnow()
+    since_30d = now - timedelta(days=30)
+    role_rows = session.exec(select(User.role, func.count(User.id)).group_by(User.role)).all()
+    role_counts: Dict[str, int] = defaultdict(int, {r: int(c) for r, c in role_rows})
+    new_users_30d = session.exec(
+        select(func.count(User.id)).where(User.created_at >= since_30d)
+    ).one()
+    new_listings_30d = session.exec(
+        select(func.count(Property.id)).where(Property.created_at >= since_30d)
+    ).one()
+    type_rows = session.exec(
+        select(Property.listing_type, func.count(Property.id)).group_by(Property.listing_type)
+    ).all()
+    kyc_pending = session.exec(
+        select(func.count(AdvertiserKycSubmission.id)).where(
+            AdvertiserKycSubmission.status == "pending_manual_review"
+        )
+    ).one()
+    ops_open = session.exec(
+        select(func.count(OpsReviewCase.id)).where(OpsReviewCase.status == "open")
+    ).one()
+
+    # Trailing 12-month activity: listings created vs. published, and closed ledger volume.
+    buckets = _month_buckets(now)
+    window_start = datetime(buckets[0][0], buckets[0][1], 1)
+    series: Dict[tuple, Dict[str, int]] = {
+        b: {"listings_created": 0, "listings_published": 0, "deals_closed": 0, "gmv_ngn": 0}
+        for b in buckets
+    }
+    for created_at, published_at in session.exec(
+        select(Property.created_at, Property.published_at).where(
+            or_(Property.created_at >= window_start, Property.published_at >= window_start)
+        )
+    ).all():
+        if created_at and (created_at.year, created_at.month) in series:
+            series[(created_at.year, created_at.month)]["listings_created"] += 1
+        if published_at and (published_at.year, published_at.month) in series:
+            series[(published_at.year, published_at.month)]["listings_published"] += 1
+    for closed_at, total_paid in session.exec(
+        select(Transaction.closed_at, Transaction.total_paid_ngn).where(
+            Transaction.closed_at >= window_start
+        )
+    ).all():
+        key = (closed_at.year, closed_at.month)
+        if key in series:
+            series[key]["deals_closed"] += 1
+            series[key]["gmv_ngn"] += int(total_paid or 0)
+
     return {
         "gmv_ngn": int(gmv_ngn or 0),
         "closed_deals_count": int(closed_deals_count or 0),
@@ -51,6 +117,21 @@ def get_admin_analytics(
         "status_breakdown": dict(status_counts),
         "state_breakdown": [
             {"state": k, "count": int(v)} for k, v in sorted(state_rows, key=lambda pair: pair[0])
+        ],
+        "role_breakdown": {
+            role: role_counts[role] for role in ("admin", "landlord", "agent", "customer")
+        },
+        "new_users_30d": int(new_users_30d or 0),
+        "new_listings_30d": int(new_listings_30d or 0),
+        "listing_type_breakdown": [
+            {"listing_type": k, "count": int(v)}
+            for k, v in sorted(type_rows, key=lambda pair: -int(pair[1]))
+        ],
+        "kyc_pending_count": int(kyc_pending or 0),
+        "ops_open_count": int(ops_open or 0),
+        "monthly_series": [
+            {"label": MONTH_LABELS[m - 1], "year": y, "month": m, **series[(y, m)]}
+            for (y, m) in buckets
         ],
     }
 
@@ -110,14 +191,6 @@ def get_studio_analytics(
         "upcoming_inspections_count": sum(
             1 for i in inspections if i.status in {"requested", "confirmed"}
         ),
-        "views_series": [
-            {"label": "6AM", "views": max(18, total_views // 12)},
-            {"label": "9AM", "views": max(34, total_views // 6)},
-            {"label": "12PM", "views": max(52, total_views // 4)},
-            {"label": "3PM", "views": max(46, total_views // 5)},
-            {"label": "6PM", "views": max(68, total_views // 3)},
-            {"label": "9PM", "views": max(41, total_views // 5)},
-        ],
     }
 
 

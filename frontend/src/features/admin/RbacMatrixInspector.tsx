@@ -5,7 +5,7 @@ import type { RbacConfig } from "../../types";
 export function RbacMatrixInspector({ rbac }: { rbac: RbacConfig }) {
   return (
     <GlassBentoCard
-      title="Backend-Served RBAC Permission Matrix (/api/auth/rbac)"
+      title="Role permissions"
       icon={<Shield size={15} />}
       className="overflow-hidden p-0"
     >

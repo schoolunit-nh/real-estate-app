@@ -35,12 +35,12 @@ export function TransactionDetailDrawer({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-line p-4">
+            <div className="min-w-0 rounded-2xl border border-line p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
                 Buyer / Tenant
               </p>
               <p className="mt-1 text-sm font-semibold text-ink">{transaction.buyer?.name}</p>
-              <p className="text-xs text-ink-muted">{transaction.buyer?.email}</p>
+              <p className="text-xs break-all text-ink-muted">{transaction.buyer?.email}</p>
               <p className="text-xs text-ink-muted">{transaction.buyer?.phone}</p>
             </div>
             <div className="rounded-2xl border border-line p-4">
@@ -74,7 +74,7 @@ export function TransactionDetailDrawer({
                 {transaction.payment_method.replace("_", " ")}
               </strong>
             </p>
-            <p className="mt-1 font-mono">
+            <p className="mt-1 font-mono break-all">
               Payment Ref: <strong className="text-ink">{transaction.payment_reference}</strong>
             </p>
             {transaction.notes && (

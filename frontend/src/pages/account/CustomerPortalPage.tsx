@@ -12,7 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import { GlassBentoCard, StatusPill } from "../../components/ui";
+import { GlassBentoCard, PageHeader, StatusPill } from "../../components/ui";
 import { PriorityRebookModal, TransactionDetailDrawer } from "../../features/deals";
 import { ReviewModal } from "../../features/reviews/ReviewModal";
 import {
@@ -100,20 +100,16 @@ export function CustomerPortalPage() {
   ).length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">
-            Customer Portal
-          </h1>
-          <p className="text-sm text-ink-muted">
-            Track your offers, booked viewings, saved listings, search alerts, and verified receipts.
-          </p>
-        </div>
-        <Link to="/properties" className="btn-primary px-4 py-2.5 text-xs">
-          Explore Listings <ArrowUpRight size={14} />
-        </Link>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="My Portal"
+        description="Your offers, viewings, saved homes and receipts."
+        actions={
+          <Link to="/properties" className="btn-primary w-full px-4 py-2.5 text-xs sm:w-auto">
+            Explore listings <ArrowUpRight size={14} />
+          </Link>
+        }
+      />
 
       {/* At-a-glance KPI Summary Strip (uxpeak metric hierarchy) */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">

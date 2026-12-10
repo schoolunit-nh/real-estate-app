@@ -1,5 +1,7 @@
-import { RotateCcw, Search } from "lucide-react";
+import { useState } from "react";
+import { RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { Combobox, type ComboboxOption } from "../../components/ui";
+import { cn } from "../../lib/format";
 import type { Property, UserSummary } from "../../types";
 
 export interface LedgerFilterState {
@@ -18,6 +20,15 @@ interface BuyerLedgerFiltersProps {
   properties: Property[];
 }
 
+const EMPTY_FILTERS: LedgerFilterState = {
+  q: "",
+  transaction_type: "",
+  buyer_id: "",
+  agent_id: "",
+  property_id: "",
+  payment_method: "",
+};
+
 const DEAL_OPTIONS: ComboboxOption[] = [
   { value: "purchase", label: "Purchases (Sold)" },
   { value: "rental", label: "Annual Rentals" },
@@ -31,12 +42,9 @@ const PAYMENT_OPTIONS: ComboboxOption[] = [
   { value: "cash_receipt", label: "Cash Receipt" },
 ];
 
-export function BuyerLedgerFilters({
-  filters,
-  onChange,
-  users,
-  properties,
-}: BuyerLedgerFiltersProps) {
+export function BuyerLedgerFilters({ filters, onChange, users, properties }: BuyerLedgerFiltersProps) {
+  const [open, setOpen] = useState(false);
+
   const buyers = users.map((u) => ({
     value: u.id,
     label: u.name,
@@ -51,25 +59,48 @@ export function BuyerLedgerFilters({
     subtitle: `${p.area || p.city}, ${p.state}`,
   }));
 
-  return (
-    <div className="glass-bento rounded-3xl p-4">
-      <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
-        <div className="relative flex flex-col justify-end">
-          <span className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-            Search Ref / Name
-          </span>
-          <div className="relative">
-            <Search size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-ink-faint" />
-            <input
-              type="text"
-              value={filters.q}
-              onChange={(e) => onChange({ ...filters, q: e.target.value })}
-              placeholder="TXN-2026, buyer..."
-              className="w-full rounded-xl border border-line bg-white py-2.5 pr-3 pl-9 text-sm text-ink placeholder:text-ink-faint"
-            />
-          </div>
-        </div>
+  const activeCount = (Object.keys(EMPTY_FILTERS) as (keyof LedgerFilterState)[]).filter(
+    (key) => key !== "q" && filters[key],
+  ).length;
 
+  return (
+    <div className="dash-card min-w-0 p-3 sm:p-4">
+      {/* Search + (mobile) filter toggle */}
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search size={14} className="absolute top-1/2 left-3 -translate-y-1/2 text-ink-faint" />
+          <input
+            type="search"
+            value={filters.q}
+            onChange={(e) => onChange({ ...filters, q: e.target.value })}
+            placeholder="Search reference, buyer or property..."
+            aria-label="Search ledger"
+            className="input-field py-2 pl-9"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-xs font-medium text-ink hover:bg-stone lg:hidden"
+        >
+          <SlidersHorizontal size={14} /> Filters
+          {activeCount > 0 && (
+            <span className="rounded-md bg-brand px-1.5 text-[10px] font-semibold text-white">{activeCount}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(EMPTY_FILTERS)}
+          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink-muted hover:bg-stone hover:text-ink"
+          title="Reset filters"
+          aria-label="Reset filters"
+        >
+          <RotateCcw size={14} />
+        </button>
+      </div>
+
+      <div className={cn("mt-3 gap-3 sm:grid-cols-2 lg:grid-cols-5", open ? "grid" : "hidden lg:grid")}>
         <Combobox
           label="Buyer / Tenant"
           options={buyers}
@@ -77,7 +108,6 @@ export function BuyerLedgerFilters({
           onChange={(v) => onChange({ ...filters, buyer_id: v })}
           placeholder="All buyers"
         />
-
         <Combobox
           label="Property"
           options={propOpts}
@@ -85,7 +115,6 @@ export function BuyerLedgerFilters({
           onChange={(v) => onChange({ ...filters, property_id: v })}
           placeholder="All properties"
         />
-
         <Combobox
           label="Agent"
           options={agents}
@@ -93,7 +122,6 @@ export function BuyerLedgerFilters({
           onChange={(v) => onChange({ ...filters, agent_id: v })}
           placeholder="All agents"
         />
-
         <Combobox
           label="Deal Type"
           options={DEAL_OPTIONS}
@@ -101,35 +129,13 @@ export function BuyerLedgerFilters({
           onChange={(v) => onChange({ ...filters, transaction_type: v })}
           placeholder="All types"
         />
-
-        <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <Combobox
-              label="Payment"
-              options={PAYMENT_OPTIONS}
-              value={filters.payment_method}
-              onChange={(v) => onChange({ ...filters, payment_method: v })}
-              placeholder="All methods"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              onChange({
-                q: "",
-                transaction_type: "",
-                buyer_id: "",
-                agent_id: "",
-                property_id: "",
-                payment_method: "",
-              })
-            }
-            className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink-muted hover:bg-stone hover:text-ink"
-            title="Reset filters"
-          >
-            <RotateCcw size={15} />
-          </button>
-        </div>
+        <Combobox
+          label="Payment"
+          options={PAYMENT_OPTIONS}
+          value={filters.payment_method}
+          onChange={(v) => onChange({ ...filters, payment_method: v })}
+          placeholder="All methods"
+        />
       </div>
     </div>
   );

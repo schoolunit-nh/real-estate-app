@@ -1,15 +1,46 @@
 import { useEffect, useState } from "react";
-import { Eye, ReceiptText } from "lucide-react";
-import { EmptyState, GlassBentoCard, PaginationBar } from "../../components/ui";
-import { formatDate, formatNaira } from "../../lib/format";
+import { ChevronRight, Eye, ReceiptText } from "lucide-react";
+import { EmptyState, PaginationBar } from "../../components/ui";
+import { cn, formatDate, formatNaira } from "../../lib/format";
 import type { Transaction } from "../../types";
 
 interface BuyerLedgerTableProps {
   transactions: Transaction[];
   onSelect: (txn: Transaction) => void;
+  /** Render without its own card chrome (when placed inside another card). */
+  embedded?: boolean;
 }
 
-export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTableProps) {
+const TYPE_STYLES: Record<string, string> = {
+  purchase: "border-chart-3/50 bg-chart-4/50 text-chart-1",
+  rental: "border-chart-2/50 bg-chart-2/15 text-amber-800",
+  shortlet: "border-line bg-stone text-ink-muted",
+};
+
+function TypeChip({ type }: { type: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize",
+        TYPE_STYLES[type] ?? "border-line bg-stone text-ink-muted",
+      )}
+    >
+      {type}
+    </span>
+  );
+}
+
+function locationOf(txn: Transaction): string {
+  const p = txn.property;
+  if (!p) return "";
+  return [p.area || p.city, p.state].filter(Boolean).join(", ");
+}
+
+/**
+ * Buyer & tenant ledger. Cards below `xl` (the table needs ~900px, which the content
+ * column only has beside the sidebar from 1280px up), full table from `xl`.
+ */
+export function BuyerLedgerTable({ transactions, onSelect, embedded = false }: BuyerLedgerTableProps) {
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
@@ -30,64 +61,68 @@ export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTablePro
   const pageTxns = transactions.slice((page - 1) * pageSize, page * pageSize);
 
   return (
-    <GlassBentoCard className="overflow-hidden p-0">
-      {/* Mobile Card List */}
-      <div className="divide-y divide-line md:hidden">
+    <div className={cn("min-w-0", !embedded && "dash-card overflow-hidden")}>
+      {/* Cards: phones, tablets, small laptops */}
+      <ul className={cn("grid gap-3 md:grid-cols-2 xl:hidden", !embedded && "p-3 sm:p-4")}>
         {pageTxns.map((txn) => (
-          <div
-            key={txn.id}
-            onClick={() => onSelect(txn)}
-            className="cursor-pointer space-y-2.5 p-4 transition-colors active:bg-stone/50"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-mono text-xs font-semibold text-ink">{txn.reference_code}</p>
-                <p className="mt-0.5 line-clamp-1 text-sm font-semibold text-ink">
+          <li key={txn.id} className="min-w-0">
+            <button
+              type="button"
+              onClick={() => onSelect(txn)}
+              className="flex w-full min-w-0 flex-col gap-3 rounded-xl border border-line bg-white p-3.5 text-left transition-colors hover:border-line-strong active:bg-stone/50"
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="truncate font-mono text-[11px] font-semibold text-ink-muted">
+                  {txn.reference_code}
+                </span>
+                <TypeChip type={txn.transaction_type} />
+              </div>
+
+              <div className="w-full min-w-0">
+                <p className="truncate text-sm font-semibold text-ink">
                   {txn.property?.title ?? txn.property_id}
                 </p>
-                <p className="text-xs text-ink-muted">
-                  Buyer: {txn.buyer?.name ?? txn.buyer_id}
-                </p>
+                {locationOf(txn) && <p className="truncate text-xs text-ink-faint">{locationOf(txn)}</p>}
               </div>
-              <span className="shrink-0 rounded-full border border-line bg-stone px-2.5 py-0.5 text-[11px] font-medium capitalize text-ink">
-                {txn.transaction_type}
-              </span>
-            </div>
-            <div className="flex items-center justify-between border-t border-line/70 pt-2.5">
-              <div>
-                <p className="font-mono text-sm font-bold text-ink">
-                  {formatNaira(txn.total_paid_ngn)}
-                </p>
-                <p className="text-[11px] text-ink-faint">{formatDate(txn.closed_at)}</p>
-              </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect(txn);
-                }}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium text-ink"
-              >
-                <Eye size={12} /> Inspect
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
 
-      {/* Desktop Table */}
-      <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[920px] border-collapse text-left text-sm">
+              <dl className="grid w-full grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                <dt className="text-ink-faint">Buyer / tenant</dt>
+                <dd className="truncate text-right font-medium text-ink">{txn.buyer?.name ?? txn.buyer_id}</dd>
+                <dt className="text-ink-faint">Agent</dt>
+                <dd className="truncate text-right text-ink-muted">{txn.agent?.name ?? "Direct landlord"}</dd>
+              </dl>
+
+              <div className="flex w-full items-end justify-between gap-2 border-t border-line pt-2.5">
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-sm font-semibold tabular-nums text-ink">
+                    {formatNaira(txn.total_paid_ngn)}
+                  </p>
+                  <p className="text-[11px] text-ink-faint">Closed {formatDate(txn.closed_at)}</p>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-chart-1">
+                  Receipt <ChevronRight size={13} />
+                </span>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {/* Table: wide screens */}
+      <div className={cn("hidden overflow-x-auto xl:block", embedded && "-mx-4 sm:-mx-5")}>
+        <table className="w-full min-w-[880px] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-line bg-stone/70 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-              <th className="px-5 py-3.5">Ref Code</th>
-              <th className="px-5 py-3.5">Buyer / Tenant</th>
-              <th className="px-5 py-3.5">Property Acquired</th>
-              <th className="px-5 py-3.5">Type</th>
-              <th className="px-5 py-3.5">Agent / Landlord</th>
-              <th className="px-5 py-3.5 text-right">Total Paid (₦)</th>
-              <th className="px-5 py-3.5">Closed</th>
-              <th className="px-5 py-3.5 text-right">Receipt</th>
+            <tr className="border-y border-line bg-stone/50 text-xs text-ink-faint">
+              <th className="px-5 py-2.5 font-medium">Reference</th>
+              <th className="px-4 py-2.5 font-medium">Buyer / tenant</th>
+              <th className="px-4 py-2.5 font-medium">Property</th>
+              <th className="px-4 py-2.5 font-medium">Type</th>
+              <th className="px-4 py-2.5 font-medium">Agent / landlord</th>
+              <th className="px-4 py-2.5 text-right font-medium">Total paid</th>
+              <th className="px-4 py-2.5 font-medium">Closed</th>
+              <th className="px-5 py-2.5 text-right font-medium">
+                <span className="sr-only">Receipt</span>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -95,44 +130,39 @@ export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTablePro
               <tr
                 key={txn.id}
                 onClick={() => onSelect(txn)}
-                className="cursor-pointer transition-colors hover:bg-white/70"
+                className="cursor-pointer transition-colors hover:bg-stone/40"
               >
-                <td className="px-5 py-4 font-mono text-xs font-semibold text-ink">
-                  {txn.reference_code}
+                <td className="px-5 py-3 font-mono text-xs font-semibold text-ink-muted">{txn.reference_code}</td>
+                <td className="max-w-[200px] px-4 py-3">
+                  <p className="truncate font-medium text-ink">{txn.buyer?.name ?? txn.buyer_id}</p>
+                  <p className="truncate text-xs text-ink-faint">{txn.buyer?.email}</p>
                 </td>
-                <td className="px-5 py-4">
-                  <p className="font-medium text-ink">{txn.buyer?.name ?? txn.buyer_id}</p>
-                  <p className="text-xs text-ink-faint">{txn.buyer?.email}</p>
+                <td className="max-w-[240px] px-4 py-3">
+                  <p className="truncate font-medium text-ink">{txn.property?.title ?? txn.property_id}</p>
+                  <p className="truncate text-xs text-ink-faint">{locationOf(txn)}</p>
                 </td>
-                <td className="px-5 py-4">
-                  <p className="font-medium text-ink">{txn.property?.title ?? txn.property_id}</p>
-                  <p className="text-xs text-ink-muted">
-                    {txn.property?.area || txn.property?.city}, {txn.property?.state}
-                  </p>
+                <td className="px-4 py-3">
+                  <TypeChip type={txn.transaction_type} />
                 </td>
-                <td className="px-5 py-4">
-                  <span className="rounded-full border border-line bg-stone px-2.5 py-0.5 text-[11px] font-medium capitalize text-ink">
-                    {txn.transaction_type}
-                  </span>
+                <td className="max-w-[180px] px-4 py-3 text-xs text-ink-muted">
+                  <p className="truncate">{txn.agent?.name ?? "Direct landlord"}</p>
+                  {txn.landlord && <p className="truncate text-ink-faint">Owner: {txn.landlord.name}</p>}
                 </td>
-                <td className="px-5 py-4 text-xs text-ink-muted">
-                  <p>{txn.agent?.name ?? "Direct Landlord"}</p>
-                  {txn.landlord && <p className="text-ink-faint">Owner: {txn.landlord.name}</p>}
-                </td>
-                <td className="px-5 py-4 text-right font-mono font-semibold text-ink">
+                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap text-ink">
                   {formatNaira(txn.total_paid_ngn)}
                 </td>
-                <td className="px-5 py-4 text-xs text-ink-muted">{formatDate(txn.closed_at)}</td>
-                <td className="px-5 py-4 text-right">
+                <td className="px-4 py-3 text-xs whitespace-nowrap text-ink-muted">{formatDate(txn.closed_at)}</td>
+                <td className="px-5 py-3 text-right">
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelect(txn);
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-ink hover:bg-stone"
+                    aria-label={`Open receipt ${txn.reference_code}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-stone"
                   >
-                    <Eye size={12} /> Inspect
+                    <Eye size={12} /> View
                   </button>
                 </td>
               </tr>
@@ -140,6 +170,7 @@ export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTablePro
           </tbody>
         </table>
       </div>
+
       <PaginationBar
         page={page}
         hasNext={page * pageSize < transactions.length}
@@ -147,8 +178,8 @@ export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTablePro
         pageSize={pageSize}
         currentCount={pageTxns.length}
         onPageChange={setPage}
-        className="rounded-none border-x-0 border-b-0"
+        className={cn("rounded-none border-x-0 border-b-0", embedded && "mt-3")}
       />
-    </GlassBentoCard>
+    </div>
   );
 }

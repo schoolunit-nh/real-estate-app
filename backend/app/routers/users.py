@@ -1,13 +1,14 @@
 from typing import List, Optional, Union
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
+from sqlmodel import Session, or_, select
 
 from ..auth import to_user_public
 from ..database import get_session
 from ..models.user import User
 from ..rbac import get_current_user, require_permission
-from ..schemas.auth import UserAdminUpdate, UserPublic, UserPublicProfile, UserSummary
+from ..schemas.auth import UserAdminUpdate, UserPage, UserPublic, UserPublicProfile, UserSummary
 from ..security import revoke_user_sessions
 from ..services.hydrators import to_user_public_profile, to_user_summary
 
@@ -38,6 +39,63 @@ def list_user_directory(
     if current_user.role == "admin":
         return [to_user_summary(u) for u in users]
     return [to_user_public_profile(u) for u in users]
+
+
+USER_STATUS_FILTERS = {"active", "inactive", "suspended", "verified", "unverified"}
+
+
+@router.get("/paged", response_model=UserPage)
+def list_users_paged(
+    q: Optional[str] = Query(default=None, max_length=120),
+    role: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(require_permission("users.manage")),
+    session: Session = Depends(get_session),
+):
+    """Paginated, searchable account list for the admin Users & Roles page (newest first)."""
+    conditions = []
+    if role:
+        conditions.append(User.role == role)
+    if status:
+        if status not in USER_STATUS_FILTERS:
+            raise HTTPException(status_code=400, detail="Unknown status filter")
+        conditions.append(
+            {
+                "active": (User.is_active == True) & (User.is_suspended == False),  # noqa: E712
+                "inactive": User.is_active == False,  # noqa: E712
+                "suspended": User.is_suspended == True,  # noqa: E712
+                "verified": User.is_verified_partner == True,  # noqa: E712
+                "unverified": User.is_verified_partner == False,  # noqa: E712
+            }[status]
+        )
+    term = (q or "").strip().lower()
+    if term:
+        like = f"%{term}%"
+        conditions.append(
+            or_(
+                func.lower(User.name).like(like),
+                func.lower(User.email).like(like),
+                func.lower(User.phone).like(like),
+                func.lower(func.coalesce(User.agency_name, "")).like(like),
+            )
+        )
+
+    total = session.exec(select(func.count(User.id)).where(*conditions)).one()
+    rows = session.exec(
+        select(User)
+        .where(*conditions)
+        .order_by(User.created_at.desc(), User.id.asc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return UserPage(
+        items=[to_user_public(u) for u in rows],
+        total=int(total or 0),
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("", response_model=List[UserPublic])

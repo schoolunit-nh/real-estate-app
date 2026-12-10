@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Calendar, Check, Flag, HandCoins, Star, X } from "lucide-react";
-import { GlassBentoCard, Modal, StatusPill } from "../../components/ui";
+import { GlassBentoCard, Modal, PageHeader, StatusPill } from "../../components/ui";
 import { MarkOfferPaidModal } from "../../features/deals";
 import { inspectionsApi, offersApi, reviewsApi, type ReviewItem } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
@@ -38,13 +38,8 @@ export function StudioDealsPage() {
   }, [load]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-ink">Offers & Viewings</h1>
-        <p className="text-sm text-ink-muted">
-          Accept customer offers, mark offline payments for Admin confirmation, and manage viewings.
-        </p>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader title="Offers & Viewings" description="Respond to offers and viewing requests." />
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">

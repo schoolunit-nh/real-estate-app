@@ -71,3 +71,12 @@ class RbacConfigResponse(SQLModel):
     permissions_catalog: List[RbacPermissionMeta]
     role_permissions: Dict[str, List[str]]
     role_home_routes: Dict[str, str]
+
+
+class UserPage(SQLModel):
+    """One page of the admin account list plus the total matching count."""
+
+    items: List[UserPublic]
+    total: int
+    limit: int
+    offset: int

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlmodel import Field, Session, SQLModel, select
+from sqlmodel import Field, Session, SQLModel, func, select
 
 from ..database import get_session
 from ..models.ops import AgentCancellationLog, OpsReviewCase, OpsSettings
@@ -122,6 +122,41 @@ def update_ops_settings(
     session.commit()
     session.refresh(cfg)
     return OpsSettingsRead.model_validate(cfg)
+
+
+class OpsQueueCounts(SQLModel):
+    cases_open: int
+    cases_resolved: int
+    reviews_pending_moderation: int
+    reviews_held: int
+    reviews_published: int
+    reviews_removed: int
+
+
+@router.get("/queue-counts", response_model=OpsQueueCounts)
+def get_ops_queue_counts(
+    _: User = Depends(require_permission("ops.review")),
+    session: Session = Depends(get_session),
+):
+    """Per-status totals so the Ops page can paginate both queues and label its tabs."""
+    case_counts = dict(
+        session.exec(
+            select(OpsReviewCase.status, func.count()).group_by(OpsReviewCase.status)
+        ).all()
+    )
+    review_counts = dict(
+        session.exec(
+            select(Review.moderation_status, func.count()).group_by(Review.moderation_status)
+        ).all()
+    )
+    return OpsQueueCounts(
+        cases_open=int(case_counts.get("open", 0)),
+        cases_resolved=int(case_counts.get("resolved", 0)),
+        reviews_pending_moderation=int(review_counts.get("pending_moderation", 0)),
+        reviews_held=int(review_counts.get("held", 0)),
+        reviews_published=int(review_counts.get("published", 0)),
+        reviews_removed=int(review_counts.get("removed", 0)),
+    )
 
 
 @router.get("/cases", response_model=List[OpsReviewCaseRead])

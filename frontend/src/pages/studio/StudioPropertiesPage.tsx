@@ -1,17 +1,7 @@
 import { useEffect, useState } from "react";
 import { Building2, Edit3, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  Combobox,
-  EmptyState,
-  GlassBentoCard,
-  Modal,
-  NairaPrice,
-  PaginationBar,
-  StatusPill,
-  TitleBadge,
-  type ComboboxOption,
-} from "../../components/ui";
+import { Combobox, EmptyState, GlassBentoCard, Modal, NairaPrice, PageHeader, PaginationBar, StatusPill, TitleBadge, type ComboboxOption } from "../../components/ui";
 import { propertiesApi } from "../../lib/api";
 import { getPropertyCoverThumb } from "../../lib/media";
 import type { Property } from "../../types";
@@ -82,31 +72,29 @@ export function StudioPropertiesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-ink">My Listings &amp; Drafts</h1>
-          <p className="text-sm text-ink-muted">
-            Rentals and Basic Sales are free. Sale listings can be upgraded to Featured or Premium via Paystack.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-          <div className="w-full sm:w-52">
-            <Combobox
-              options={STATUS_OPTIONS}
-              value={statusFilter}
-              onChange={(v) => setSearchParams(v ? { status: v } : {})}
-              placeholder="Filter by status"
-            />
-          </div>
-          <Link
-            to="/studio/properties/new"
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-xs font-medium text-white"
-          >
-            <Plus size={14} /> New Draft
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="My Listings"
+        description="Drafts, listings in review and live properties."
+        actions={
+          <>
+            <div className="w-full sm:w-52">
+              <Combobox
+                options={STATUS_OPTIONS}
+                value={statusFilter}
+                onChange={(v) => setSearchParams(v ? { status: v } : {})}
+                placeholder="All stages"
+              />
+            </div>
+            <Link
+              to="/studio/properties/new"
+              className="hidden min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-brand-hover sm:inline-flex"
+            >
+              <Plus size={14} /> New draft
+            </Link>
+          </>
+        }
+      />
 
       {items.length === 0 ? (
         <EmptyState

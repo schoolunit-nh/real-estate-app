@@ -54,14 +54,26 @@ export interface AgentOpsRecord {
   open_cases_count: number;
 }
 
+export interface OpsQueueCounts {
+  cases_open: number;
+  cases_resolved: number;
+  reviews_pending_moderation: number;
+  reviews_held: number;
+  reviews_published: number;
+  reviews_removed: number;
+}
+
 export const opsApi = {
+  getQueueCounts: () => apiRequest<OpsQueueCounts>("/api/ops/queue-counts"),
   getSettings: () => apiRequest<OpsSettings>("/api/ops/settings"),
   updateSettings: (payload: Partial<OpsSettings>) =>
     apiRequest<OpsSettings>("/api/ops/settings", {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
-  listCases: (params: { status?: string; trigger_type?: string } = {}) =>
+  listCases: (
+    params: { status?: string; trigger_type?: string; limit?: number; offset?: number } = {},
+  ) =>
     apiRequest<OpsReviewCase[]>(`/api/ops/cases${buildQuery(params)}`),
   resolveCase: (
     caseId: string,

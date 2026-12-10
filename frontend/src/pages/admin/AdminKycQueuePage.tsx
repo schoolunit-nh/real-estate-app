@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, XCircle } from "lucide-react";
-import { Combobox, GlassBentoCard, StatusPill, type ComboboxOption } from "../../components/ui";
+import { Combobox, GlassBentoCard, PageHeader, StatusPill, type ComboboxOption } from "../../components/ui";
 import { kycApi, resolveMediaUrl, type KycSubmission } from "../../lib/api";
 
 const FILTER_OPTS: ComboboxOption[] = [
@@ -49,18 +49,16 @@ export function AdminKycQueuePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-ink">Advertiser KYC Queue</h1>
-          <p className="text-sm text-ink-muted">
-            Review advertiser identity submissions when Mono automated lookup falls back to manual review.
-          </p>
-        </div>
-        <div className="w-full sm:w-56">
-          <Combobox options={FILTER_OPTS} value={statusFilter} onChange={setStatusFilter} />
-        </div>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="Advertiser KYC"
+        description="Verify landlord and agent identities."
+        actions={
+          <div className="w-full sm:w-56">
+            <Combobox options={FILTER_OPTS} value={statusFilter} onChange={setStatusFilter} />
+          </div>
+        }
+      />
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">

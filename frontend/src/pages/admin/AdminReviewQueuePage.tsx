@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ClipboardCheck } from "lucide-react";
-import { Combobox, EmptyState, GlassBentoCard, StatusPill, type ComboboxOption } from "../../components/ui";
+import { Combobox, EmptyState, GlassBentoCard, PageHeader, StatusPill, type ComboboxOption } from "../../components/ui";
 import { ReviewInspectorPane } from "../../features/admin";
 import { propertiesApi } from "../../lib/api";
 import { cn, formatNaira } from "../../lib/format";
@@ -39,26 +39,21 @@ export function AdminReviewQueuePage() {
   const selected = items.find((i) => i.id === selectedId) ?? null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-ink">
-            Property Review Pipeline
-          </h1>
-          <p className="text-sm text-ink-muted">
-            Inspect drafts and edited listings, verify Nigerian title documents, and approve for
-            publishing.
-          </p>
-        </div>
-        <div className="w-56">
-          <Combobox
-            options={QUEUE_STATUS_OPTIONS}
-            value={queueStatus}
-            onChange={(v) => setQueueStatus(v || "pending_review")}
-            clearable={false}
-          />
-        </div>
-      </div>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader
+        title="Review Pipeline"
+        description="Approve listings before they go live."
+        actions={
+          <div className="w-full sm:w-56">
+            <Combobox
+              options={QUEUE_STATUS_OPTIONS}
+              value={queueStatus}
+              onChange={(v) => setQueueStatus(v || "pending_review")}
+              clearable={false}
+            />
+          </div>
+        }
+      />
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
@@ -114,7 +109,7 @@ export function AdminReviewQueuePage() {
 
           <div
             className={cn(
-              "lg:col-span-8 lg:block",
+              "min-w-0 lg:col-span-8 lg:block",
               mobileInspectorOpen ? "block" : "hidden",
             )}
           >

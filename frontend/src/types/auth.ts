@@ -20,6 +20,15 @@ export interface UserPublic extends UserSummary {
   home_route: string;
 }
 
+export type UserStatusFilter = "active" | "inactive" | "suspended" | "verified" | "unverified";
+
+export interface UserPage {
+  items: UserPublic[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface RbacRoleMeta {
   key: Role;
   label: string;

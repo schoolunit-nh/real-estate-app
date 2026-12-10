@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Clock, FileUp, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
-import { Combobox, GlassBentoCard, StatusPill, type ComboboxOption } from "../../components/ui";
+import { Combobox, GlassBentoCard, PageHeader, StatusPill, type ComboboxOption } from "../../components/ui";
 import { kycApi, resolveMediaUrl, uploadsApi, type KycSubmission } from "../../lib/api";
 
 const ID_TYPE_OPTIONS: ComboboxOption[] = [
@@ -67,13 +67,11 @@ export function StudioKycPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-ink">Advertiser Identity Verification (KYC)</h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          Identity verification is separate from property title documents. Verified advertisers receive a trust badge on JajaRent.com.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-6">
+      <PageHeader
+        title="Identity Verification"
+        description="Verified landlords and agents get a trust badge on their listings."
+      />
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
