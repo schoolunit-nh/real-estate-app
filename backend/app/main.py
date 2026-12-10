@@ -48,12 +48,14 @@ class CachedStaticFiles(StaticFiles):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Path(settings.uploads_dir).mkdir(parents=True, exist_ok=True)
-    create_db_and_tables()
-    with Session(engine) as session:
-        seed_locations_if_needed(session)
-        seed_amenities_if_needed(session)
-        if settings.seed_demo_data:
-            seed_data(session)
+    if settings.run_startup_db_tasks:
+        # One short-lived connection: create missing tables, then idempotent reference-data seeds.
+        create_db_and_tables()
+        with Session(engine) as session:
+            seed_locations_if_needed(session)
+            seed_amenities_if_needed(session)
+            if settings.seed_demo_data:
+                seed_data(session)
     yield
 
 

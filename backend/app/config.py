@@ -10,6 +10,14 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./realestate.db"
     echo_sql: bool = False
+    # Connection pooling: auto | null | queue. "auto" uses no app-side pool on serverless
+    # (Vercel / AWS Lambda), where every warm instance would otherwise hold its own pool open
+    # and exhaust Supabase's pooler, and a small QueuePool everywhere else.
+    db_pool_mode: str = "auto"
+    db_pool_size: int = 3
+    db_max_overflow: int = 2
+    # Create missing tables + seed reference data on startup. Turn off once Alembic owns the schema.
+    run_startup_db_tasks: bool = True
     uploads_dir: str = str(Path(__file__).resolve().parent.parent / "uploads")
     cdn_base_url: Optional[str] = None
 
