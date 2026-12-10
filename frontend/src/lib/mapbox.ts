@@ -28,6 +28,9 @@ export interface MapboxMarkerInstance {
 export interface MapboxMapInstance {
   addControl(ctrl: unknown, position?: string): void;
   setConfigProperty?(importId: string, configName: string, value: unknown): void;
+  touchZoomRotate?: {
+    disableRotation?: () => void;
+  };
   fitBounds(bounds: MapboxLngLatBoundsInstance, options?: Record<string, unknown>): void;
   easeTo(options: Record<string, unknown>): void;
   getBounds(): MapboxLngLatBoundsInstance | null;
