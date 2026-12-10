@@ -8,7 +8,14 @@ import { recordSearchClue, setLocationOverride } from "../../lib/search-clues";
 import { Combobox, type ComboboxOption } from "../../components/ui";
 import { UnifiedWhereInput } from "./UnifiedWhereInput";
 
-const PRICE_OPTIONS: ComboboxOption[] = [
+const TABS = [
+  { value: "rent", label: "Rent" },
+  { value: "buy", label: "Buy" },
+  { value: "shortlet", label: "Shortlet" },
+  { value: "land", label: "Land" },
+];
+
+const SALE_PRICE_OPTIONS: ComboboxOption[] = [
   { value: "25000000", label: "Up to ₦25M" },
   { value: "100000000", label: "Up to ₦100M" },
   { value: "250000000", label: "Up to ₦250M" },
@@ -16,10 +23,25 @@ const PRICE_OPTIONS: ComboboxOption[] = [
   { value: "1000000000", label: "Up to ₦1B+" },
 ];
 
+const RENT_PRICE_OPTIONS: ComboboxOption[] = [
+  { value: "1000000", label: "Up to ₦1M / yr" },
+  { value: "3000000", label: "Up to ₦3M / yr" },
+  { value: "6000000", label: "Up to ₦6M / yr" },
+  { value: "15000000", label: "Up to ₦15M / yr" },
+  { value: "30000000", label: "Up to ₦30M+ / yr" },
+];
+
+const SHORTLET_PRICE_OPTIONS: ComboboxOption[] = [
+  { value: "50000", label: "Up to ₦50k / night" },
+  { value: "100000", label: "Up to ₦100k / night" },
+  { value: "200000", label: "Up to ₦200k / night" },
+  { value: "500000", label: "Up to ₦500k+ / night" },
+];
+
 export function HeroSearchBar() {
   const navigate = useNavigate();
   const { catalog } = useCatalog();
-  const listingType = "buy";
+  const [listingType, setListingType] = useState("rent");
   const [selectedState, setSelectedState] = useState<string | undefined>(undefined);
   const [selectedArea, setSelectedArea] = useState<string | undefined>(undefined);
   const [selectedGeo, setSelectedGeo] = useState<{
@@ -46,6 +68,12 @@ export function HeroSearchBar() {
     [catalog.property_types],
   );
 
+  const priceOptions = useMemo(() => {
+    if (listingType === "rent") return RENT_PRICE_OPTIONS;
+    if (listingType === "shortlet") return SHORTLET_PRICE_OPTIONS;
+    return SALE_PRICE_OPTIONS;
+  }, [listingType]);
+
   const whereSummary =
     selectedGeo.place_label ||
     (selectedArea && selectedState ? `${selectedArea}, ${selectedState}` : selectedArea || selectedState) ||
@@ -53,7 +81,7 @@ export function HeroSearchBar() {
   const typeSummary =
     propertyTypeOptions.find((o) => o.value === propertyType)?.label || "Any type";
   const budgetSummary =
-    PRICE_OPTIONS.find((o) => o.value === maxPrice)?.label || "Any budget";
+    priceOptions.find((o) => o.value === maxPrice)?.label || "Any budget";
 
   function handleNearMe() {
     if (!navigator.geolocation) {
@@ -114,23 +142,26 @@ export function HeroSearchBar() {
 
   return (
     <form onSubmit={handleSearch} className="w-full max-w-5xl">
-      {/* <div className="inline-flex flex-wrap gap-1 rounded-t-2xl border border-b-0 border-line bg-stone/95 p-1.5 backdrop-blur-md">
+      <div className="mb-2 inline-flex flex-wrap gap-1 rounded-2xl border border-white/25 bg-black/55 p-1 backdrop-blur-md">
         {TABS.map((tab) => (
           <button
             key={tab.value}
             type="button"
-            onClick={() => setListingType(tab.value)}
+            onClick={() => {
+              setListingType(tab.value);
+              setMaxPrice("");
+            }}
             className={cn(
-              "rounded-xl px-4 py-1.5 text-xs font-medium transition-colors",
+              "rounded-xl px-3.5 py-1.5 text-xs font-medium transition-colors",
               listingType === tab.value
-                ? "bg-ink text-white shadow-xs"
-                : "text-ink-muted hover:text-ink",
+                ? "bg-white text-ink shadow-xs"
+                : "text-white/85 hover:text-white",
             )}
           >
             {tab.label}
           </button>
         ))}
-      </div> */}
+      </div>
 
       {!mobileExpanded && (
         <div className="flex items-center gap-2 rounded-full border border-line bg-white/95 py-2 pr-2 pl-4 shadow-xl backdrop-blur-xl sm:hidden">
@@ -208,7 +239,7 @@ export function HeroSearchBar() {
         <div className="lg:col-span-2">
           <Combobox
             label="Max Budget (₦)"
-            options={PRICE_OPTIONS}
+            options={priceOptions}
             value={maxPrice}
             onChange={setMaxPrice}
             placeholder="Any budget"
@@ -228,16 +259,16 @@ export function HeroSearchBar() {
       </div>
 
       {/* Popular areas & optional Near Me */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+      <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
         <button
           type="button"
           onClick={handleNearMe}
           disabled={locating}
-          className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-black/55 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-black/75 disabled:opacity-60"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-black/55 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-black/75 disabled:opacity-60"
         >
           <LocateFixed size={12} /> {locating ? "Finding nearby..." : "Near me"}
         </button>
-        <span className="text-[11px] font-medium text-white/80">Popular:</span>
+        <span className="shrink-0 text-[11px] font-medium text-white/80">Popular:</span>
         {popularAreas.slice(0, 5).map((item) => (
           <button
             key={item.area}
@@ -252,7 +283,7 @@ export function HeroSearchBar() {
                 `/properties?listing_type=${encodeURIComponent(listingType)}&state=${encodeURIComponent(item.state)}&area=${encodeURIComponent(item.area)}`,
               );
             }}
-            className="rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-white/25"
+            className="shrink-0 rounded-full border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-white/25"
           >
             {item.area}
           </button>

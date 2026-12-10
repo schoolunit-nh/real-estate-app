@@ -7,9 +7,17 @@ from sqlmodel import Session
 
 from ..models.property import Property, PropertyReviewLog
 from ..models.user import User
-from ..schemas.property import PropertyCreate, PropertyPhoto, PropertyReviewRequest, PropertyUpdate
-from ..security import new_id
+from ..schemas.property import (
+    PropertyCreate,
+    PropertyPhoto,
+    PropertyRestoreRequest,
+    PropertyReviewRequest,
+    PropertySuspendRequest,
+    PropertyUpdate,
+)
+from ..security import new_id, utc_now
 from .nigeria_dataset import resolve_coordinates_for_place, upsert_location_from_property
+from .notifications import notify_user
 
 
 def normalize_gallery(
@@ -173,6 +181,14 @@ def create_property_draft(session: Session, creator: User, payload: PropertyCrea
         title_document_type=payload.title_document_type,
         title_document_url=payload.title_document_url,
         title_verified=False,
+        title_verification_status="pending" if payload.title_document_url else "unverified",
+        listing_tier=(
+            "free"
+            if payload.listing_type in {"rent", "shortlet"}
+            else (payload.listing_tier or "basic_sale")
+        ),
+        tier_payment_status="not_required",
+        tier_amount_ngn=0,
         created_by_id=creator.id,
         landlord_id=landlord_id,
         agent_id=agent_id,
@@ -244,11 +260,12 @@ def update_property_listing(
         if coords:
             prop.latitude, prop.longitude = coords
 
-    now = datetime.utcnow()
+    now = utc_now()
     prop.updated_at = now
 
-    # Re-approval safeguard: any non-admin edit to a live listing moves it back to pending_review.
-    if actor.role != "admin" and prop.status == "published":
+    # Re-approval safeguard: any non-admin edit to a live/reserved listing moves it back to pending_review.
+    if actor.role != "admin" and prop.status in {"published", "reserved"}:
+        prev_status = prop.status
         prop.status = "pending_review"
         prop.submitted_at = now
         prop.review_notes = "Edited after publishing - awaiting admin re-approval."
@@ -256,7 +273,7 @@ def update_property_listing(
             session,
             prop.id,
             actor.id,
-            "published",
+            prev_status,
             "pending_review",
             "Live listing modified by uploader; moved back to pending_review for re-approval.",
         )
@@ -278,7 +295,7 @@ def submit_property_for_review(session: Session, actor: User, prop: Property) ->
             detail=f"Property in '{prop.status}' status cannot be submitted for review",
         )
     prev = prop.status
-    now = datetime.utcnow()
+    now = utc_now()
     prop.status = "pending_review"
     prop.submitted_at = now
     prop.updated_at = now
@@ -295,11 +312,13 @@ def review_property(
     prop: Property,
     payload: PropertyReviewRequest,
 ) -> Property:
+    if prop.status in {"sold", "rented"}:
+        raise HTTPException(status_code=400, detail="Closed properties cannot be reviewed or re-published")
     if payload.decision in {"request_changes", "reject"} and not payload.notes.strip():
         raise HTTPException(status_code=400, detail="Please include review notes for the uploader")
 
     prev = prop.status
-    now = datetime.utcnow()
+    now = utc_now()
     decision_map = {
         "approve": "published",
         "request_changes": "changes_requested",
@@ -312,10 +331,19 @@ def review_property(
     prop.review_notes = payload.notes.strip() or None
     prop.updated_at = now
 
-    if payload.title_verified is not None:
+    if payload.title_verification_status is not None:
+        prop.title_verification_status = payload.title_verification_status
+        prop.title_verified = payload.title_verification_status == "verified"
+    elif payload.title_verified is not None:
         prop.title_verified = payload.title_verified
-    elif payload.decision == "approve" and not prop.title_verified:
-        prop.title_verified = True
+        prop.title_verification_status = "verified" if payload.title_verified else (
+            "pending" if prop.title_document_url else "unverified"
+        )
+    elif prop.title_document_url and prop.title_verification_status == "unverified":
+        prop.title_verification_status = "pending"
+
+    if payload.title_verification_notes is not None:
+        prop.title_verification_notes = payload.title_verification_notes.strip() or None
 
     if next_status == "published" and not prop.published_at:
         prop.published_at = now
@@ -335,6 +363,120 @@ def review_property(
         payload.notes.strip() or f"Admin decision: {payload.decision}",
     )
     session.add(prop)
+
+    uploader = session.get(User, prop.created_by_id)
+    if uploader and uploader.id != admin.id:
+        title_map = {
+            "approve": "Your listing is now live!",
+            "request_changes": "Changes requested on your listing",
+            "reject": "Listing submission rejected",
+        }
+        body_map = {
+            "approve": f"{prop.title} passed admin review and is live on JajaRent.",
+            "request_changes": f"Admin requested changes on {prop.title}: {payload.notes.strip()}",
+            "reject": f"{prop.title} was rejected: {payload.notes.strip()}",
+        }
+        notify_user(
+            session,
+            user=uploader,
+            category="property_review",
+            title=title_map[payload.decision],
+            body=body_map[payload.decision],
+            target_route=f"/studio/properties/{prop.id}/edit" if payload.decision != "approve" else f"/properties/{prop.slug}",
+            send_push=True,
+            send_email=False,
+            metadata={"property_id": prop.id, "decision": payload.decision},
+        )
+
+    if next_status == "published":
+        from ..routers.alerts_and_saved import match_search_alerts_for_property
+
+        match_search_alerts_for_property(session, prop)
+
+    session.commit()
+    session.refresh(prop)
+    return prop
+
+
+def suspend_property(
+    session: Session,
+    admin: User,
+    prop: Property,
+    payload: PropertySuspendRequest,
+) -> Property:
+    reason = payload.reason.strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="Please provide a suspension reason")
+    if prop.status in {"sold", "rented"}:
+        raise HTTPException(status_code=400, detail="Closed properties cannot be suspended")
+
+    prev = prop.status
+    now = utc_now()
+    prop.status = "suspended"
+    prop.review_notes = reason
+    prop.reviewed_by_id = admin.id
+    prop.reviewed_at = now
+    prop.updated_at = now
+
+    _log_review(session, prop.id, admin.id, prev, "suspended", f"Admin suspended listing: {reason}")
+    session.add(prop)
+
+    uploader = session.get(User, prop.created_by_id)
+    if uploader and uploader.id != admin.id:
+        notify_user(
+            session,
+            user=uploader,
+            category="property_review",
+            title="Listing suspended by admin",
+            body=f"{prop.title} was suspended: {reason}",
+            target_route="/studio/properties",
+        )
+
+    session.commit()
+    session.refresh(prop)
+    return prop
+
+
+def restore_property(
+    session: Session,
+    admin: User,
+    prop: Property,
+    payload: PropertyRestoreRequest,
+) -> Property:
+    if prop.status != "suspended":
+        raise HTTPException(status_code=400, detail="Only suspended properties can be restored")
+
+    prev = prop.status
+    now = utc_now()
+    prop.status = payload.target_status
+    prop.review_notes = payload.notes.strip() or None
+    prop.reviewed_by_id = admin.id
+    prop.reviewed_at = now
+    prop.updated_at = now
+    if payload.target_status == "published" and not prop.published_at:
+        prop.published_at = now
+
+    _log_review(
+        session,
+        prop.id,
+        admin.id,
+        prev,
+        payload.target_status,
+        payload.notes.strip() or f"Admin restored listing to {payload.target_status}",
+    )
+    session.add(prop)
+
+    uploader = session.get(User, prop.created_by_id)
+    if uploader and uploader.id != admin.id:
+        notify_user(
+            session,
+            user=uploader,
+            category="property_review",
+            title="Listing restored",
+            body=f"{prop.title} has been restored to {payload.target_status.replace('_', ' ')}.",
+            target_route="/studio/properties",
+        )
+
     session.commit()
     session.refresh(prop)
     return prop

@@ -17,6 +17,7 @@ export interface ReviewItem {
   agent?: UserSummary | null;
   property?: PropertyTiny | null;
   has_open_dispute: boolean;
+  dispute_status?: string | null;
 }
 
 export interface ReviewSummary {
@@ -59,6 +60,8 @@ export const reviewsApi = {
     apiRequest<ReviewSummary>(`/api/reviews/property/${propertyId}`),
   listForAgent: (agentId: string) =>
     apiRequest<ReviewSummary>(`/api/reviews/agent/${agentId}`),
+  listMine: () => apiRequest<ReviewItem[]>("/api/reviews/mine"),
+  listMyAgentReviews: () => apiRequest<ReviewItem[]>("/api/reviews/my-agent-reviews"),
   listModerationQueue: (status?: string) =>
     apiRequest<ReviewItem[]>(`/api/reviews/admin/queue${buildQuery({ status })}`),
   moderate: (reviewId: string, payload: { decision: "publish" | "hold" | "remove"; notes?: string }) =>

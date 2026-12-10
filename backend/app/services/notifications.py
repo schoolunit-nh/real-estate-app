@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import threading
 from typing import Any, Dict, Optional
 import urllib.error
 import urllib.request
@@ -150,29 +151,86 @@ def notify_user(
     )
 
     if send_push:
-        p_status, p_resp = _send_fcm_push(session, user.id, title, body, target_route)
-        session.add(
-            NotificationDeliveryLog(
-                id=new_id(),
-                notification_id=notif.id,
-                channel="fcm_push",
-                recipient=user.id,
-                status=p_status,
-                provider_response=p_resp,
-            )
+        tokens = [
+            row.token
+            for row in session.exec(
+                select(PushDeviceToken).where(PushDeviceToken.user_id == user.id)
+            ).all()
+        ]
+        if not tokens:
+            p_status, p_resp = ("skipped_unconfigured", "No registered FCM web device tokens for user.")
+        elif not _ensure_firebase_app():
+            p_status, p_resp = ("simulated", f"FCM credentials not configured; would push to {len(tokens)} device(s).")
+        else:
+            p_status, p_resp = ("queued", f"Queued FCM push for {len(tokens)} device(s).")
+
+        push_log = NotificationDeliveryLog(
+            id=new_id(),
+            notification_id=notif.id,
+            channel="fcm_push",
+            recipient=user.id,
+            status=p_status,
+            provider_response=p_resp,
         )
+        session.add(push_log)
+
+        if p_status == "queued":
+            push_log_id = push_log.id
+            uid = user.id
+            bind = session.get_bind()
+
+            def _bg_push() -> None:
+                try:
+                    with Session(bind) as bg_session:
+                        s_status, s_resp = _send_fcm_push(bg_session, uid, title, body, target_route)
+                        row = bg_session.get(NotificationDeliveryLog, push_log_id)
+                        if row:
+                            row.status = s_status
+                            row.provider_response = s_resp
+                            bg_session.add(row)
+                            bg_session.commit()
+                except Exception:
+                    pass
+
+            threading.Thread(target=_bg_push, daemon=True).start()
 
     if send_email:
-        e_status, e_resp = _send_resend_email(user.email, title, body)
-        session.add(
-            NotificationDeliveryLog(
-                id=new_id(),
-                notification_id=notif.id,
-                channel="email_resend",
-                recipient=user.email,
-                status=e_status,
-                provider_response=e_resp,
-            )
+        settings = get_settings()
+        if not settings.resend_api_key:
+            e_status, e_resp = ("simulated", "REALESTATE_RESEND_API_KEY not configured; email logged only.")
+        elif not user.email:
+            e_status, e_resp = ("skipped_unconfigured", "Recipient has no email address.")
+        else:
+            e_status, e_resp = ("queued", "Queued email delivery via Resend.")
+
+        email_log = NotificationDeliveryLog(
+            id=new_id(),
+            notification_id=notif.id,
+            channel="email_resend",
+            recipient=user.email,
+            status=e_status,
+            provider_response=e_resp,
         )
+        session.add(email_log)
+
+        if e_status == "queued":
+            email_log_id = email_log.id
+            to_email = user.email
+            bind = session.get_bind()
+
+            def _bg_email() -> None:
+                try:
+                    s_status, s_resp = _send_resend_email(to_email, title, body)
+                    with Session(bind) as bg_session:
+                        row = bg_session.get(NotificationDeliveryLog, email_log_id)
+                        if row:
+                            row.status = s_status
+                            row.provider_response = s_resp
+                            bg_session.add(row)
+                            bg_session.commit()
+                except Exception:
+                    pass
+
+            threading.Thread(target=_bg_email, daemon=True).start()
 
     return notif

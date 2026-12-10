@@ -1,14 +1,15 @@
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import field_serializer
 from sqlmodel import Session, SQLModel, select
 
 from ..database import get_session
 from ..models.notification import Notification, NotificationDeliveryLog, PushDeviceToken
 from ..models.user import User
 from ..rbac import get_current_user
-from ..security import new_id
+from ..security import format_utc_iso, new_id, utc_now
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
@@ -22,6 +23,10 @@ class NotificationRead(SQLModel):
     metadata: Dict[str, Any] = {}
     is_read: bool
     created_at: datetime
+
+    @field_serializer("created_at")
+    def _ser_created(self, dt: datetime) -> Optional[str]:
+        return format_utc_iso(dt)
 
 
 class PushTokenRegister(SQLModel):
@@ -61,8 +66,8 @@ def list_notifications(
     stmt = select(Notification).where(Notification.user_id == user.id)
     if unread_only:
         stmt = stmt.where(Notification.is_read == False)  # noqa: E712
-    stmt = stmt.order_by(Notification.created_at.desc())
-    return [_to_read(n) for n in session.exec(stmt).all()[:50]]
+    stmt = stmt.order_by(Notification.created_at.desc()).limit(50)
+    return [_to_read(n) for n in session.exec(stmt).all()]
 
 
 @router.patch("/{notification_id}/read", response_model=NotificationRead)
@@ -127,6 +132,24 @@ def register_push_token(
         )
     session.commit()
     return {"registered": True}
+
+
+@router.delete("/push-tokens", status_code=204)
+def unregister_push_token_query(
+    token: str = Query(...),
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    existing = session.exec(
+        select(PushDeviceToken).where(
+            PushDeviceToken.token == token,
+            PushDeviceToken.user_id == user.id,
+        )
+    ).first()
+    if existing:
+        session.delete(existing)
+        session.commit()
+    return None
 
 
 @router.delete("/push-tokens/{token}", status_code=204)

@@ -2,7 +2,8 @@ export type PendingActionType =
   | "save_property"
   | "open_booking"
   | "open_offer"
-  | "create_alert";
+  | "create_alert"
+  | "start_chat";
 
 export interface PendingAction {
   type: PendingActionType;

@@ -27,10 +27,15 @@ export function PriorityRebookModal({
     if (!inspection) return;
     setLoading(true);
     setError("");
+    setAgentChoice("same");
+    setSelectedIdx(0);
     inspectionsApi
       .getPrioritySlots(inspection.id)
       .then((rows) => {
         setSlots(rows);
+        if (!rows.some((s) => s.is_same_agent) && rows.some((s) => !s.is_same_agent)) {
+          setAgentChoice("new");
+        }
         setSelectedIdx(0);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load priority slots"))

@@ -38,6 +38,7 @@ def to_user_public(user: User) -> UserPublic:
         avatar_url=user.avatar_url,
         bio=user.bio,
         is_active=user.is_active,
+        is_suspended=user.is_suspended,
         created_at=user.created_at,
         permissions=get_role_permissions(user.role),
         home_route=get_home_route(user.role),
@@ -92,6 +93,8 @@ def login(payload: LoginRequest, session: Session = Depends(get_session)):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account has been deactivated by an administrator")
+    if user.is_suspended:
+        raise HTTPException(status_code=403, detail="Account has been suspended pending Ops resolution")
     token = issue_token(session, user.id)
     return AuthResponse(token=token, user=to_user_public(user))
 

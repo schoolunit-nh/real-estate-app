@@ -174,6 +174,38 @@ export function FiltersModal({
           </div>
         </div>
 
+        {/* Verified Title Only */}
+        <div className="flex items-center justify-between border-t border-line pt-4">
+          <div>
+            <span className="block text-xs font-semibold text-ink">Verified Title Documents Only</span>
+            <span className="block text-[11px] text-ink-muted">
+              Only show listings whose title document was verified by JajaRent.com
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(draft.title_verified)}
+            onClick={() =>
+              setDraft((prev) => ({
+                ...prev,
+                title_verified: prev.title_verified ? undefined : true,
+              }))
+            }
+            className={cn(
+              "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
+              draft.title_verified ? "bg-emerald-600" : "bg-stone-300",
+            )}
+          >
+            <span
+              className={cn(
+                "inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform",
+                draft.title_verified ? "translate-x-6" : "translate-x-1",
+              )}
+            />
+          </button>
+        </div>
+
         <div className="flex items-center justify-between border-t border-line pt-4">
           <button
             type="button"

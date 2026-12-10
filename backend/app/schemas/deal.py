@@ -1,8 +1,10 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from sqlmodel import SQLModel
+from pydantic import field_serializer
+from sqlmodel import Field, SQLModel
 
+from ..security import format_utc_iso
 from .auth import UserSummary
 
 
@@ -24,14 +26,14 @@ class PropertyTiny(SQLModel):
 class OfferCreate(SQLModel):
     property_id: str
     deal_type: Literal["purchase", "rental", "shortlet"] = "purchase"
-    offered_amount_ngn: int
-    message: str = ""
+    offered_amount_ngn: int = Field(gt=0)
+    message: str = Field(default="", max_length=2000)
 
 
 class OfferStatusUpdate(SQLModel):
     status: Literal["accepted", "declined", "cancelled", "payment_pending_verification"]
-    payment_reference_note: Optional[str] = None
-    proof_url: Optional[str] = None
+    payment_reference_note: Optional[str] = Field(default=None, max_length=500)
+    proof_url: Optional[str] = Field(default=None, max_length=1000)
 
 
 class OfferRead(SQLModel):
@@ -40,6 +42,10 @@ class OfferRead(SQLModel):
     customer_id: str
     deal_type: str
     offered_amount_ngn: int
+    agency_fee_ngn: int = 0
+    legal_fee_ngn: int = 0
+    caution_fee_ngn: int = 0
+    service_charge_ngn: int = 0
     message: str
     payment_reference_note: str
     proof_url: Optional[str] = None
@@ -52,15 +58,19 @@ class OfferRead(SQLModel):
     landlord: Optional[UserSummary] = None
     agent: Optional[UserSummary] = None
 
+    @field_serializer("created_at", "updated_at")
+    def _ser_dt(self, dt: datetime) -> Optional[str]:
+        return format_utc_iso(dt)
+
 
 class TransactionConfirmOfferRequest(SQLModel):
     payment_method: Literal["bank_transfer", "escrow", "cheque", "cash_receipt"] = "bank_transfer"
-    payment_reference: str = ""
-    agency_fee_ngn: Optional[int] = None
-    legal_fee_ngn: Optional[int] = None
-    caution_fee_ngn: Optional[int] = None
-    service_charge_ngn: Optional[int] = None
-    notes: str = ""
+    payment_reference: str = Field(default="", max_length=200)
+    agency_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    legal_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    caution_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    service_charge_ngn: Optional[int] = Field(default=None, ge=0)
+    notes: str = Field(default="", max_length=2000)
 
 
 class TransactionDirectCreate(SQLModel):
@@ -69,14 +79,14 @@ class TransactionDirectCreate(SQLModel):
     landlord_id: Optional[str] = None
     agent_id: Optional[str] = None
     transaction_type: Literal["purchase", "rental", "shortlet"] = "purchase"
-    base_amount_ngn: int
-    agency_fee_ngn: int = 0
-    legal_fee_ngn: int = 0
-    caution_fee_ngn: int = 0
-    service_charge_ngn: int = 0
+    base_amount_ngn: int = Field(gt=0)
+    agency_fee_ngn: int = Field(default=0, ge=0)
+    legal_fee_ngn: int = Field(default=0, ge=0)
+    caution_fee_ngn: int = Field(default=0, ge=0)
+    service_charge_ngn: int = Field(default=0, ge=0)
     payment_method: Literal["bank_transfer", "escrow", "cheque", "cash_receipt"] = "bank_transfer"
-    payment_reference: str = ""
-    notes: str = ""
+    payment_reference: str = Field(default="", max_length=200)
+    notes: str = Field(default="", max_length=2000)
 
 
 class TransactionRead(SQLModel):
@@ -105,22 +115,27 @@ class TransactionRead(SQLModel):
     agent: Optional[UserSummary] = None
     confirmed_by_admin: Optional[UserSummary] = None
 
+    @field_serializer("closed_at")
+    def _ser_closed_at(self, dt: datetime) -> Optional[str]:
+        return format_utc_iso(dt)
+
 
 class InspectionCreate(SQLModel):
     property_id: str
     scheduled_at: datetime
     mode: Literal["in_person", "video_call"] = "in_person"
-    notes: str = ""
+    notes: str = Field(default="", max_length=1000)
 
 
 class InspectionUpdate(SQLModel):
-    status: Literal["confirmed", "completed", "cancelled", "no_show"]
-    notes: Optional[str] = None
+    status: Literal["confirmed", "completed", "cancelled"]
+    notes: Optional[str] = Field(default=None, max_length=1000)
 
 
 class InspectionCancelOrNoShowRequest(SQLModel):
-    reason: str
+    reason: str = Field(min_length=1, max_length=1000)
     is_no_show: bool = False
+    no_show_party: Optional[Literal["host", "customer"]] = None
 
 
 class PrioritySlotOption(SQLModel):
@@ -130,12 +145,16 @@ class PrioritySlotOption(SQLModel):
     is_same_agent: bool
     scheduled_at: datetime
 
+    @field_serializer("scheduled_at")
+    def _ser_sched(self, dt: datetime) -> Optional[str]:
+        return format_utc_iso(dt)
+
 
 class PriorityRebookRequest(SQLModel):
     host_id: str
     scheduled_at: datetime
     mode: Literal["in_person", "video_call"] = "in_person"
-    notes: str = ""
+    notes: str = Field(default="", max_length=1000)
 
 
 class InspectionRead(SQLModel):
@@ -158,3 +177,7 @@ class InspectionRead(SQLModel):
     property: Optional[PropertyTiny] = None
     customer: Optional[UserSummary] = None
     host: Optional[UserSummary] = None
+
+    @field_serializer("scheduled_at", "created_at")
+    def _ser_dt(self, dt: datetime) -> Optional[str]:
+        return format_utc_iso(dt)

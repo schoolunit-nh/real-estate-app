@@ -18,20 +18,24 @@ class LoginRequest(SQLModel):
     password: str
 
 
-class UserSummary(SQLModel):
+class UserPublicProfile(SQLModel):
     id: str
     name: str
-    email: str
-    phone: str
     role: str
     agency_name: Optional[str] = None
     is_verified_partner: bool
     avatar_url: Optional[str] = None
 
 
+class UserSummary(UserPublicProfile):
+    email: str
+    phone: str
+
+
 class UserPublic(UserSummary):
     bio: str
     is_active: bool
+    is_suspended: bool = False
     created_at: datetime
     permissions: List[str]
     home_route: str
@@ -41,6 +45,7 @@ class UserAdminUpdate(SQLModel):
     role: Optional[Literal["admin", "landlord", "agent", "customer"]] = None
     is_verified_partner: Optional[bool] = None
     is_active: Optional[bool] = None
+    is_suspended: Optional[bool] = None
     agency_name: Optional[str] = None
 
 

@@ -157,6 +157,8 @@ def get_current_user(
     user = session.get(User, user_id)
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="Account inactive or no longer exists")
+    if user.is_suspended:
+        raise HTTPException(status_code=403, detail="Account has been suspended pending Ops resolution")
     return user
 
 
@@ -171,7 +173,7 @@ def get_optional_user(
     if not user_id:
         return None
     user = session.get(User, user_id)
-    if not user or not user.is_active:
+    if not user or not user.is_active or user.is_suspended:
         return None
     return user
 

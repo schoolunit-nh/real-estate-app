@@ -270,7 +270,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
             setStatusNote(`Filled from map: ${detected.label}`);
           } else {
             setStatusNote(
-              "Area filled from map (street name unavailable on OSM here — type street manually).",
+              "Area filled from map (street name unavailable on OSM here - type street manually).",
             );
           }
         } else {
@@ -783,7 +783,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
 
       if (!matched || typeof matched.latitude !== "number" || typeof matched.longitude !== "number") {
         setStatusNote(
-          "Could not auto-locate street — click directly on the map to drop the pin.",
+          "Could not auto-locate street - click directly on the map to drop the pin.",
         );
         return;
       }
@@ -825,11 +825,11 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
         setStatusNote(`Pinned to ${matched.label}`);
       } else {
         setStatusNote(
-          `Exact house number not in OpenStreetMap — pinned to ${matched.label}. Drag pin to fine-tune.`,
+          `Exact house number not in OpenStreetMap - pinned to ${matched.label}. Drag pin to fine-tune.`,
         );
       }
     } catch {
-      setStatusNote("Could not resolve street right now — click the map to drop a pin.");
+      setStatusNote("Could not resolve street right now - click the map to drop a pin.");
     } finally {
       setLocatingAddress(false);
     }
@@ -847,7 +847,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
       setStatusNote(`Applied ${pinDetected.label} to fields`);
     } else {
       setStatusNote(
-        "Applied area & state from pin (no OSM street name here — enter street manually).",
+        "Applied area & state from pin (no OSM street name here - enter street manually).",
       );
     }
   }
@@ -1037,7 +1037,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
                     <p className="px-3 py-3 text-xs text-ink-muted">
                       {searching
                         ? "Searching states, LGAs, estates & streets..."
-                        : "No matches found — enter fields below or click directly on the map."}
+                        : "No matches found - enter fields below or click directly on the map."}
                     </p>
                   )
                 ) : (
@@ -1290,7 +1290,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
           />
         ) : (
           <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-3 text-xs text-ink-muted">
-            <span>Map preview unavailable offline — coordinates are still saved with your draft.</span>
+            <span>Map preview unavailable offline - coordinates are still saved with your draft.</span>
           </div>
         )}
 

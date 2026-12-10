@@ -18,6 +18,7 @@ export const usersApi = {
       role?: Role;
       is_verified_partner?: boolean;
       is_active?: boolean;
+      is_suspended?: boolean;
       agency_name?: string;
     },
   ) =>
@@ -36,13 +37,25 @@ export const inquiriesApi = {
     }),
   listMessages: (threadId: string) =>
     apiRequest<InquiryMessage[]>(`/api/inquiries/${threadId}/messages`),
+  markRead: (threadId: string) =>
+    apiRequest<{ read: boolean }>(`/api/inquiries/${threadId}/read`, { method: "POST" }),
   sendMessage: (threadId: string, content: string) =>
     apiRequest<InquiryMessage>(`/api/inquiries/${threadId}/messages`, {
       method: "POST",
       body: JSON.stringify({ content }),
     }),
-  socketUrl: (threadId: string): string => {
-    const wsBase = API_BASE.replace(/^http/, "ws");
+  getWsTicket: (threadId: string) =>
+    apiRequest<{ ticket: string }>(`/api/inquiries/${threadId}/ws-ticket`, { method: "POST" }),
+  socketUrl: (threadId: string, ticket?: string): string => {
+    const resolvedBase = API_BASE
+      ? API_BASE
+      : typeof window !== "undefined"
+        ? window.location.origin
+        : "http://127.0.0.1:8001";
+    const wsBase = resolvedBase.replace(/^http/, "ws");
+    if (ticket) {
+      return `${wsBase}/ws/inquiries/${threadId}?ticket=${encodeURIComponent(ticket)}`;
+    }
     const token = getToken();
     return `${wsBase}/ws/inquiries/${threadId}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
   },

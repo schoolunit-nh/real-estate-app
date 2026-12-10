@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Send, Wifi, WifiOff } from "lucide-react";
 import { useInquirySocket } from "../../hooks/useInquirySocket";
 import { useAuth } from "../../lib/auth-context";
@@ -12,12 +12,23 @@ interface InquiryChatPaneProps {
 
 export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
   const { user } = useAuth();
-  const { messages, loading, connected, sendMessage } = useInquirySocket(
+  const { messages, loading, error: loadError, connected, sendMessage } = useInquirySocket(
     thread?.id ?? null,
     onMessage,
   );
   const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setError("");
+    setDraft("");
+  }, [thread?.id]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, thread?.id]);
 
   if (!thread) {
     return (
@@ -29,16 +40,21 @@ export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim()) return;
+    if (!draft.trim() || sending) return;
     const text = draft;
     setError("");
+    setSending(true);
     try {
       await sendMessage(text);
       setDraft("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send message");
+    } finally {
+      setSending(false);
     }
   }
+
+  const displayError = error || loadError;
 
   return (
     <div className="flex h-[560px] flex-col">
@@ -65,6 +81,8 @@ export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
       <div className="flex-1 space-y-3 overflow-y-auto p-5">
         {loading ? (
           <p className="text-xs text-ink-muted">Loading conversation...</p>
+        ) : messages.length === 0 ? (
+          <p className="text-xs text-ink-muted">No messages yet. Say hello to start the conversation.</p>
         ) : (
           messages.map((m) => {
             const mine = m.sender_id === user?.id;
@@ -75,7 +93,7 @@ export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
                 </span>
                 <div
                   className={cn(
-                    "max-w-md rounded-2xl px-4 py-2.5 text-sm",
+                    "max-w-md rounded-2xl px-4 py-2.5 text-sm break-words whitespace-pre-wrap",
                     mine ? "bg-ink text-white" : "border border-line bg-stone text-ink",
                   )}
                 >
@@ -88,19 +106,20 @@ export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
             );
           })
         )}
+        <div ref={endRef} />
       </div>
 
-      {error && (
+      {displayError && (
         <div className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">
-          {error}
+          {displayError}
         </div>
       )}
 
       <form onSubmit={handleSend} className="border-t border-line p-4">
-        {error && <p className="mb-2 text-xs text-red-600">{error}</p>}
         <div className="flex gap-2">
           <input
             type="text"
+            maxLength={4000}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Write a message about title docs, inspection, or offer..."
@@ -108,9 +127,10 @@ export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
           />
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 text-xs font-medium text-white hover:opacity-90"
+            disabled={sending || !draft.trim()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
           >
-            <Send size={14} /> Send
+            <Send size={14} /> {sending ? "Sending..." : "Send"}
           </button>
         </div>
       </form>

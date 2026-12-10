@@ -67,6 +67,7 @@ const NAV_SECTIONS: NavSection[] = [
     heading: "Deals & Inbox",
     items: [
       { label: "Offers & Viewings", to: "/studio/deals", icon: ShieldCheck, permission: "dashboard.uploader" },
+      { label: "Identity KYC", to: "/studio/kyc", icon: ShieldCheck, permission: "dashboard.uploader" },
       { label: "Messages", to: "/messages", icon: MessageSquare, permission: "chat.access" },
       { label: "Buyer Ledger", to: "/admin/ledger", icon: ReceiptText, permission: "transactions.view_all" },
     ],
@@ -76,6 +77,7 @@ const NAV_SECTIONS: NavSection[] = [
     heading: "Moderation & Access",
     items: [
       { label: "Review Pipeline", to: "/admin/reviews", icon: ClipboardCheck, permission: "properties.review" },
+      { label: "Advertiser KYC", to: "/admin/kyc", icon: ShieldCheck, permission: "users.manage" },
       { label: "Ops Review Queue", to: "/admin/ops", icon: ShieldAlert, permission: "ops.review" },
       { label: "Users & RBAC", to: "/admin/users", icon: Users, permission: "users.manage" },
     ],

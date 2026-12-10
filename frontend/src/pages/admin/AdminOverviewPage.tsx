@@ -11,11 +11,26 @@ export function AdminOverviewPage() {
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [recentTxns, setRecentTxns] = useState<Transaction[]>([]);
   const [selectedTxn, setSelectedTxn] = useState<Transaction | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    catalogApi.getAdminAnalytics().then(setAnalytics).catch(() => {});
-    transactionsApi.listAll().then((rows) => setRecentTxns(rows.slice(0, 5))).catch(() => {});
+    catalogApi
+      .getAdminAnalytics()
+      .then(setAnalytics)
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load analytics"));
+    transactionsApi
+      .listAll({ limit: 5 })
+      .then(setRecentTxns)
+      .catch(() => {});
   }, []);
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
+        {error}
+      </div>
+    );
+  }
 
   if (!analytics) {
     return (
@@ -82,7 +97,7 @@ export function AdminOverviewPage() {
             {Object.entries(analytics.status_breakdown).map(([status, count]) => (
               <div key={status} className="rounded-2xl border border-line bg-white/75 p-3.5">
                 <p className="text-[11px] uppercase tracking-wider text-ink-faint">
-                  {status.replace("_", " ")}
+                  {status.replaceAll("_", " ")}
                 </p>
                 <p className="mt-1 font-mono text-2xl font-semibold text-ink">{count}</p>
               </div>

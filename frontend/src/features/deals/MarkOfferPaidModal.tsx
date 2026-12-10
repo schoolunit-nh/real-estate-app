@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "../../components/ui";
 import { offersApi, uploadsApi } from "../../lib/api";
 import { formatNaira } from "../../lib/format";
@@ -16,6 +16,14 @@ export function MarkOfferPaidModal({ offer, onClose, onSuccess }: MarkOfferPaidM
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setReference("");
+    setProofUrl("");
+    setError("");
+    setUploading(false);
+    setSaving(false);
+  }, [offer?.id]);
 
   if (!offer) return null;
 

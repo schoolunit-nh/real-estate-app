@@ -44,17 +44,29 @@ class Property(SQLModel, table=True):
     images: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     gallery: List[Dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
 
-    # Title Verification
+    # Title Verification (separated from document type)
     title_document_type: str = Field(default="c_of_o")
     title_document_url: Optional[str] = None
     title_verified: bool = Field(default=False)
+    # unverified | pending | verified | rejected
+    title_verification_status: str = Field(default="unverified", index=True)
+    title_verification_notes: Optional[str] = None
+
+    # Listing Tier & Promotion (Free Rent / Free Basic Sale vs Paid Featured/Premium Sale)
+    # free | basic_sale | featured_sale | premium_sale
+    listing_tier: str = Field(default="free", index=True)
+    # not_required | pending_payment | paid | failed
+    tier_payment_status: str = Field(default="not_required", index=True)
+    tier_amount_ngn: int = Field(default=0)
+    tier_payment_reference: Optional[str] = None
+    featured_until: Optional[datetime] = None
 
     # Ownership & Review Pipeline
     created_by_id: str = Field(foreign_key="user.id", index=True)
     landlord_id: Optional[str] = Field(default=None, foreign_key="user.id", index=True)
     agent_id: Optional[str] = Field(default=None, foreign_key="user.id", index=True)
 
-    # draft | pending_review | changes_requested | rejected | published | reserved | sold | rented
+    # draft | pending_review | changes_requested | rejected | published | reserved | sold | rented | suspended
     status: str = Field(default="draft", index=True)
     review_notes: Optional[str] = None
     reviewed_by_id: Optional[str] = Field(default=None, foreign_key="user.id")

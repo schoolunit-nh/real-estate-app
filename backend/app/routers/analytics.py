@@ -2,6 +2,7 @@ from collections import defaultdict
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import func
 from sqlmodel import Session, or_, select
 
 from ..database import get_session
@@ -18,35 +19,37 @@ def get_admin_analytics(
     _: User = Depends(require_permission("dashboard.admin")),
     session: Session = Depends(get_session),
 ) -> Dict[str, Any]:
-    props = session.exec(select(Property)).all()
-    txns = session.exec(select(Transaction)).all()
-    offers = session.exec(select(Offer)).all()
-    users = session.exec(select(User)).all()
+    status_rows = session.exec(
+        select(Property.status, func.count(Property.id)).group_by(Property.status)
+    ).all()
+    state_rows = session.exec(
+        select(Property.state, func.count(Property.id)).group_by(Property.state)
+    ).all()
+    status_counts: Dict[str, int] = defaultdict(int, {st: int(cnt) for st, cnt in status_rows})
 
-    status_counts: Dict[str, int] = defaultdict(int)
-    city_counts: Dict[str, int] = defaultdict(int)
-    for p in props:
-        status_counts[p.status] += 1
-        city_counts[p.state] += 1
-
-    gmv_ngn = sum(t.total_paid_ngn for t in txns)
-    pending_verification_offers = sum(
-        1 for o in offers if o.status == "payment_pending_verification"
-    )
-    total_views = sum(p.views_count for p in props)
+    gmv_ngn, closed_deals_count = session.exec(
+        select(func.coalesce(func.sum(Transaction.total_paid_ngn), 0), func.count(Transaction.id))
+    ).one()
+    pending_verification_offers = session.exec(
+        select(func.count(Offer.id)).where(Offer.status == "payment_pending_verification")
+    ).one()
+    total_users = session.exec(select(func.count(User.id))).one()
+    total_views = session.exec(select(func.coalesce(func.sum(Property.views_count), 0))).one()
 
     return {
-        "gmv_ngn": gmv_ngn,
-        "closed_deals_count": len(txns),
+        "gmv_ngn": int(gmv_ngn or 0),
+        "closed_deals_count": int(closed_deals_count or 0),
         "pending_review_count": status_counts["pending_review"],
-        "pending_deal_verifications": pending_verification_offers,
+        "pending_deal_verifications": int(pending_verification_offers or 0),
         "published_count": status_counts["published"],
         "draft_count": status_counts["draft"],
         "sold_or_rented_count": status_counts["sold"] + status_counts["rented"],
-        "total_users": len(users),
-        "total_views": total_views,
+        "total_users": int(total_users or 0),
+        "total_views": int(total_views or 0),
         "status_breakdown": dict(status_counts),
-        "state_breakdown": [{"state": k, "count": v} for k, v in sorted(city_counts.items())],
+        "state_breakdown": [
+            {"state": k, "count": int(v)} for k, v in sorted(state_rows, key=lambda pair: pair[0])
+        ],
     }
 
 

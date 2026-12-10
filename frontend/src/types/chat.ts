@@ -12,6 +12,7 @@ export interface InquiryThread {
   customer?: UserSummary | null;
   partner?: UserSummary | null;
   last_message?: string | null;
+  unread_count?: number;
 }
 
 export interface InquiryMessage {

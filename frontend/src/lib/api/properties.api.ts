@@ -44,9 +44,14 @@ export const propertiesApi = {
     }),
   deleteAlert: (alertId: string) =>
     apiRequest<void>(`/api/alerts/${alertId}`, { method: "DELETE" }),
-  listMine: (status?: string) =>
-    apiRequest<Property[]>(`/api/properties/mine${buildQuery({ status })}`),
-  listAdminAll: (params: { status?: string; listing_type?: string; q?: string } = {}) =>
+  listMine: (params?: string | { status?: string; limit?: number; offset?: number }) => {
+    const query =
+      typeof params === "string" ? { status: params || undefined } : (params ?? {});
+    return apiRequest<Property[]>(`/api/properties/mine${buildQuery(query)}`);
+  },
+  listAdminAll: (
+    params: { status?: string; listing_type?: string; q?: string; limit?: number; offset?: number } = {},
+  ) =>
     apiRequest<Property[]>(`/api/properties/admin/all${buildQuery(params)}`),
   listReviewQueue: (status = "pending_review") =>
     apiRequest<PropertyDetail[]>(`/api/properties/admin/review-queue${buildQuery({ status })}`),
@@ -72,11 +77,33 @@ export const propertiesApi = {
       decision: "approve" | "request_changes" | "reject";
       notes: string;
       title_verified?: boolean;
+      title_verification_status?: "unverified" | "pending" | "verified" | "rejected";
+      title_verification_notes?: string;
     },
   ) =>
     apiRequest<PropertyDetail>(`/api/properties/${id}/review`, {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  suspend: (id: string, reason: string) =>
+    apiRequest<PropertyDetail>(`/api/properties/${id}/suspend`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  restore: (id: string, target_status: "published" | "pending_review" = "published", notes = "") =>
+    apiRequest<PropertyDetail>(`/api/properties/${id}/restore`, {
+      method: "POST",
+      body: JSON.stringify({ target_status, notes }),
+    }),
+  promote: (id: string, tier: "featured_sale" | "premium_sale") =>
+    apiRequest<{
+      reference: string;
+      authorization_url: string;
+      amount_ngn: number;
+      tier: string;
+    }>(`/api/properties/${id}/promote`, {
+      method: "POST",
+      body: JSON.stringify({ tier }),
     }),
   deleteDraft: (id: string) =>
     apiRequest<void>(`/api/properties/${id}`, { method: "DELETE" }),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import {
   BuyerLedgerFilters,
@@ -28,27 +28,46 @@ export function AdminBuyerLedgerPage() {
   const [properties, setProperties] = useState<Property[]>([]);
   const [selectedTxn, setSelectedTxn] = useState<Transaction | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [debouncedQ, setDebouncedQ] = useState("");
 
-  function loadLedger() {
-    transactionsApi.listAll(filters).then(setTransactions).catch(() => {});
-  }
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQ(filters.q), 250);
+    return () => window.clearTimeout(t);
+  }, [filters.q]);
 
-  function loadAll() {
-    loadLedger();
+  const loadLedger = useCallback(() => {
+    transactionsApi
+      .listAll({ ...filters, q: debouncedQ })
+      .then(setTransactions)
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    debouncedQ,
+    filters.transaction_type,
+    filters.buyer_id,
+    filters.agent_id,
+    filters.property_id,
+    filters.payment_method,
+  ]);
+
+  const loadSupporting = useCallback(() => {
     offersApi.list("payment_pending_verification").then(setPendingOffers).catch(() => {});
     usersApi.directory().then(setUsers).catch(() => {});
     propertiesApi.listAdminAll().then(setProperties).catch(() => {});
-  }
+  }, []);
+
+  const loadAll = useCallback(() => {
+    loadLedger();
+    loadSupporting();
+  }, [loadLedger, loadSupporting]);
 
   useEffect(() => {
-    loadAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    loadSupporting();
+  }, [loadSupporting]);
 
   useEffect(() => {
     loadLedger();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters]);
+  }, [loadLedger]);
 
   return (
     <div className="space-y-6">

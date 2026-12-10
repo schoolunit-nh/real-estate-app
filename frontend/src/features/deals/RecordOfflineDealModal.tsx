@@ -44,10 +44,28 @@ export function RecordOfflineDealModal({ open, onClose, onCreated }: RecordOffli
 
   useEffect(() => {
     if (!open) return;
-    Promise.all([propertiesApi.listAdminAll(), usersApi.directory()]).then(([props, dir]) => {
-      setProperties(props);
-      setUsers(dir);
-    });
+    setPropertyId("");
+    setBuyerId("");
+    setLandlordId("");
+    setAgentId("");
+    setDealType("purchase");
+    setBaseAmount("");
+    setAgencyFee("0");
+    setLegalFee("0");
+    setCautionFee("0");
+    setServiceCharge("0");
+    setPaymentMethod("bank_transfer");
+    setPaymentRef("");
+    setNotes("");
+    setError("");
+    Promise.all([propertiesApi.listAdminAll(), usersApi.directory()])
+      .then(([props, dir]) => {
+        setProperties(props.filter((p) => p.status === "published" || p.status === "reserved"));
+        setUsers(dir);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "Could not load properties or users");
+      });
   }, [open]);
 
   const propertyOptions = useMemo<ComboboxOption[]>(
@@ -194,6 +212,7 @@ export function RecordOfflineDealModal({ open, onClose, onCreated }: RecordOffli
             <span className="text-[11px] font-medium uppercase text-ink-muted">Base Amount (₦)</span>
             <input
               type="number"
+              min={1}
               required
               value={baseAmount}
               onChange={(e) => setBaseAmount(e.target.value)}
@@ -204,6 +223,7 @@ export function RecordOfflineDealModal({ open, onClose, onCreated }: RecordOffli
             <span className="text-[11px] font-medium uppercase text-ink-muted">Agency Fee (₦)</span>
             <input
               type="number"
+              min={0}
               value={agencyFee}
               onChange={(e) => setAgencyFee(e.target.value)}
               className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-sm"
@@ -213,6 +233,7 @@ export function RecordOfflineDealModal({ open, onClose, onCreated }: RecordOffli
             <span className="text-[11px] font-medium uppercase text-ink-muted">Legal Fee (₦)</span>
             <input
               type="number"
+              min={0}
               value={legalFee}
               onChange={(e) => setLegalFee(e.target.value)}
               className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-sm"
@@ -222,6 +243,7 @@ export function RecordOfflineDealModal({ open, onClose, onCreated }: RecordOffli
             <span className="text-[11px] font-medium uppercase text-ink-muted">Caution Fee (₦)</span>
             <input
               type="number"
+              min={0}
               value={cautionFee}
               onChange={(e) => setCautionFee(e.target.value)}
               className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-sm"
@@ -231,6 +253,7 @@ export function RecordOfflineDealModal({ open, onClose, onCreated }: RecordOffli
             <span className="text-[11px] font-medium uppercase text-ink-muted">Service Charge (₦)</span>
             <input
               type="number"
+              min={0}
               value={serviceCharge}
               onChange={(e) => setServiceCharge(e.target.value)}
               className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-sm"

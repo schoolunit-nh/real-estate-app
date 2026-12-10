@@ -56,7 +56,7 @@ class RealEstatePlatformTests(unittest.TestCase):
             "/api/auth/register",
             json={
                 "name": "Fake Admin",
-                "email": "fakeadmin@jajarent.ng",
+                "email": "fakeadmin@jajarent.com",
                 "password": "password123",
                 "role": "admin",
             },
@@ -80,9 +80,9 @@ class RealEstatePlatformTests(unittest.TestCase):
         self.assertIn("properties.create_draft", good_reg.json()["user"]["permissions"])
 
     def test_review_pipeline_and_reapproval_on_edit(self) -> None:
-        agent_auth = self._login("agent@jajarent.ng")
-        admin_auth = self._login("admin@jajarent.ng")
-        customer_auth = self._login("customer@jajarent.ng")
+        agent_auth = self._login("agent@jajarent.com")
+        admin_auth = self._login("admin@jajarent.com")
+        customer_auth = self._login("customer@jajarent.com")
 
         agent_headers = {"Authorization": f"Bearer {agent_auth['token']}"}
         admin_headers = {"Authorization": f"Bearer {admin_auth['token']}"}
@@ -172,9 +172,9 @@ class RealEstatePlatformTests(unittest.TestCase):
         self.assertNotIn(prop_id, public_ids)
 
     def test_offer_to_admin_buyer_ledger_flow(self) -> None:
-        cust_headers = {"Authorization": f"Bearer {self._login('customer@jajarent.ng')['token']}"}
-        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.ng')['token']}"}
-        admin_headers = {"Authorization": f"Bearer {self._login('admin@jajarent.ng')['token']}"}
+        cust_headers = {"Authorization": f"Bearer {self._login('customer@jajarent.com')['token']}"}
+        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.com')['token']}"}
+        admin_headers = {"Authorization": f"Bearer {self._login('admin@jajarent.com')['token']}"}
 
         # Customer places offer on published Ikoyi villa
         offer_res = self.client.post(
@@ -218,7 +218,7 @@ class RealEstatePlatformTests(unittest.TestCase):
         )
         self.assertEqual(confirm_res.status_code, 201)
         txn = confirm_res.json()
-        self.assertEqual(txn["buyer"]["email"], "customer@jajarent.ng")
+        self.assertEqual(txn["buyer"]["email"], "customer@jajarent.com")
         self.assertEqual(txn["property"]["id"], "prop-ikoyi-1")
 
         # Verify in Admin Buyer Ledger
@@ -230,7 +230,7 @@ class RealEstatePlatformTests(unittest.TestCase):
         self.assertEqual(prop_detail["status"], "sold")
 
     def test_file_upload_endpoint(self) -> None:
-        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.ng')['token']}"}
+        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.com')['token']}"}
 
         buf = io.BytesIO()
         Image.new("RGB", (2400, 1600), color=(36, 92, 120)).save(buf, format="PNG")
@@ -272,7 +272,7 @@ class RealEstatePlatformTests(unittest.TestCase):
             self.assertEqual(thumb_img.format, "WEBP")
 
     def test_corrupt_image_and_pdf_upload(self) -> None:
-        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.ng')['token']}"}
+        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.com')['token']}"}
 
         bad_res = self.client.post(
             "/api/uploads",
@@ -297,7 +297,7 @@ class RealEstatePlatformTests(unittest.TestCase):
         self.assertEqual(pdf_body["format"], "pdf")
 
     def test_property_sectioned_gallery_sync(self) -> None:
-        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.ng')['token']}"}
+        agent_headers = {"Authorization": f"Bearer {self._login('agent@jajarent.com')['token']}"}
         create_res = self.client.post(
             "/api/properties",
             headers=agent_headers,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ClipboardCheck } from "lucide-react";
+import { ArrowLeft, ClipboardCheck } from "lucide-react";
 import { Combobox, EmptyState, GlassBentoCard, StatusPill, type ComboboxOption } from "../../components/ui";
 import { ReviewInspectorPane } from "../../features/admin";
 import { propertiesApi } from "../../lib/api";
@@ -17,12 +17,18 @@ export function AdminReviewQueuePage() {
   const [queueStatus, setQueueStatus] = useState("pending_review");
   const [items, setItems] = useState<PropertyDetail[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [error, setError] = useState("");
 
   function load() {
-    propertiesApi.listReviewQueue(queueStatus).then((rows) => {
-      setItems(rows);
-      setSelectedId((prev) => (rows.some((r) => r.id === prev) ? prev : rows[0]?.id ?? ""));
-    });
+    setError("");
+    propertiesApi
+      .listReviewQueue(queueStatus)
+      .then((rows) => {
+        setItems(rows);
+        setSelectedId((prev) => (rows.some((r) => r.id === prev) ? prev : rows[0]?.id ?? ""));
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load review queue"));
   }
 
   useEffect(() => {
@@ -54,6 +60,12 @@ export function AdminReviewQueuePage() {
         </div>
       </div>
 
+      {error && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
+          {error}
+        </div>
+      )}
+
       {items.length === 0 ? (
         <EmptyState
           icon={<ClipboardCheck size={22} />}
@@ -62,12 +74,20 @@ export function AdminReviewQueuePage() {
         />
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
-          <GlassBentoCard className="space-y-2 p-3 lg:col-span-4">
+          <GlassBentoCard
+            className={cn(
+              "space-y-2 p-3 lg:col-span-4 lg:block",
+              mobileInspectorOpen ? "hidden" : "block",
+            )}
+          >
             {items.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setSelectedId(item.id)}
+                onClick={() => {
+                  setSelectedId(item.id);
+                  setMobileInspectorOpen(true);
+                }}
                 className={cn(
                   "w-full rounded-2xl border p-3.5 text-left transition-colors",
                   item.id === selectedId
@@ -92,8 +112,20 @@ export function AdminReviewQueuePage() {
             ))}
           </GlassBentoCard>
 
-          <div className="lg:col-span-8">
-            {selected && <ReviewInspectorPane property={selected} onReviewed={load} />}
+          <div
+            className={cn(
+              "lg:col-span-8 lg:block",
+              mobileInspectorOpen ? "block" : "hidden",
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => setMobileInspectorOpen(false)}
+              className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-2 text-xs font-semibold text-ink lg:hidden"
+            >
+              <ArrowLeft size={14} /> Back to Queue
+            </button>
+            {selected && <ReviewInspectorPane key={selected.id} property={selected} onReviewed={load} />}
           </div>
         </div>
       )}

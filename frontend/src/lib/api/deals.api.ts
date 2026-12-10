@@ -46,6 +46,8 @@ export const transactionsApi = {
       property_id?: string;
       payment_method?: string;
       q?: string;
+      limit?: number;
+      offset?: number;
     } = {},
   ) => apiRequest<Transaction[]>(`/api/transactions${buildQuery(filters)}`),
   listMine: () => apiRequest<Transaction[]>("/api/transactions/mine"),
@@ -101,13 +103,16 @@ export const inspectionsApi = {
     apiRequest<Inspection[]>(`/api/inspections${buildQuery({ status })}`),
   update: (
     id: string,
-    payload: { status: "confirmed" | "completed" | "cancelled" | "no_show"; notes?: string },
+    payload: { status: "confirmed" | "completed" | "cancelled"; notes?: string },
   ) =>
     apiRequest<Inspection>(`/api/inspections/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
-  cancelOrNoShow: (id: string, payload: { reason: string; is_no_show?: boolean }) =>
+  cancelOrNoShow: (
+    id: string,
+    payload: { reason: string; is_no_show?: boolean; no_show_party?: "host" | "customer" },
+  ) =>
     apiRequest<Inspection>(`/api/inspections/${id}/cancel-or-noshow`, {
       method: "POST",
       body: JSON.stringify(payload),

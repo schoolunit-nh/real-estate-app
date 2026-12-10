@@ -34,12 +34,18 @@ const ROLE_CARDS: {
     },
   ];
 
+function sanitizeRedirect(path?: string | null): string | null {
+  if (!path || !path.startsWith("/") || path.startsWith("//")) return null;
+  return path;
+}
+
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const pending = peekPendingAction();
-  const from = (location.state as { from?: string } | null)?.from || pending?.returnTo;
+  const rawFrom = (location.state as { from?: string } | null)?.from || pending?.returnTo;
+  const from = sanitizeRedirect(rawFrom);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

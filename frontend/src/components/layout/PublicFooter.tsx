@@ -69,8 +69,7 @@ export function PublicFooter() {
         </div>
       </div>
       <div className="border-t border-line px-4 py-4 text-center text-xs text-ink-faint">
-        © {new Date().getFullYear()} JajaRent Nigeria. Verified C of O & Governor&apos;s
-        Consent listings only.
+        © {new Date().getFullYear()} JajaRent.com. Transparent property listings &amp; documented verification status across Nigeria.
       </div>
     </footer>
   );

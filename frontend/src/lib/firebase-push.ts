@@ -53,7 +53,28 @@ export async function enableFcmWebPush(): Promise<{ ok: boolean; message: string
   }
 
   await notificationsApi.registerPushToken(token, navigator.userAgent.slice(0, 60));
+  try {
+    localStorage.setItem("jajarent.fcm_token", token);
+  } catch {
+    /* ignore storage error */
+  }
   return { ok: true, message: "Push notifications enabled on this browser." };
+}
+
+export function getSavedFcmToken(): string | null {
+  try {
+    return localStorage.getItem("jajarent.fcm_token");
+  } catch {
+    return null;
+  }
+}
+
+export function clearSavedFcmToken(): void {
+  try {
+    localStorage.removeItem("jajarent.fcm_token");
+  } catch {
+    /* ignore */
+  }
 }
 
 export async function subscribeForegroundPush(

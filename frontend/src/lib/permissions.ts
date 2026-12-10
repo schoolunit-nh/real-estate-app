@@ -33,6 +33,8 @@ export const FALLBACK_RBAC: RbacConfig = {
       "chat.access",
       "users.manage",
       "rbac.view",
+      "ops.review",
+      "amenities.manage",
     ],
     landlord: [
       "marketplace.browse",

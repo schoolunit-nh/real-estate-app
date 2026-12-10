@@ -42,16 +42,17 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "max-h-[90vh] w-full overflow-y-auto rounded-3xl border border-black/8 bg-white p-6 shadow-(--shadow-floating)",
+          "max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-black/8 bg-white p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-(--shadow-floating) sm:rounded-3xl sm:p-6",
           maxWidthClass,
         )}
       >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300 sm:hidden" />
         <div className="mb-5 flex items-start justify-between gap-4 border-b border-line/70 pb-4">
           <div className="min-w-0">
             <h3 className="font-display text-xl font-semibold tracking-tight text-ink">{title}</h3>

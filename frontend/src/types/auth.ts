@@ -3,8 +3,8 @@ export type Role = "admin" | "landlord" | "agent" | "customer";
 export interface UserSummary {
   id: string;
   name: string;
-  email: string;
-  phone: string;
+  email?: string;
+  phone?: string;
   role: Role;
   agency_name?: string | null;
   is_verified_partner: boolean;
@@ -14,6 +14,7 @@ export interface UserSummary {
 export interface UserPublic extends UserSummary {
   bio: string;
   is_active: boolean;
+  is_suspended?: boolean;
   created_at: string;
   permissions: string[];
   home_route: string;

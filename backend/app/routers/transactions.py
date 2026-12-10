@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session, or_, select
 
 from ..database import get_session
@@ -27,6 +27,8 @@ def list_all_transactions(
     property_id: Optional[str] = None,
     payment_method: Optional[str] = None,
     q: Optional[str] = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     _: User = Depends(require_permission("transactions.view_all")),
     session: Session = Depends(get_session),
 ):
@@ -46,6 +48,8 @@ def list_all_transactions(
         stmt = stmt.where(Transaction.payment_method == payment_method)
 
     stmt = stmt.order_by(Transaction.closed_at.desc())
+    if not q:
+        stmt = stmt.offset(offset).limit(limit)
     items = hydrate_transactions(session, session.exec(stmt).all())
 
     if q:
@@ -59,7 +63,7 @@ def list_all_transactions(
             or (t.buyer and needle in t.buyer.email.lower())
             or (t.property and needle in t.property.title.lower())
             or (t.property and needle in t.property.area.lower())
-        ]
+        ][offset : offset + limit]
     return items
 
 

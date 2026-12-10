@@ -6,11 +6,12 @@ import {
   FileCheck2,
   Heart,
   MapPin,
+  MessageSquare,
   Star,
   X,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { NairaPrice, StatusPill } from "../../components/ui";
+import { NairaPrice, PriceBreakdownTag, StatusPill, TitleBadge } from "../../components/ui";
 import { BookInspectionModal, MakeOfferModal } from "../../features/deals";
 import {
   AmenitiesSection,
@@ -57,6 +58,8 @@ export function PropertyDetailPage() {
   useEffect(() => {
     if (!slug) return;
     let active = true;
+    setReviewsSummary(null);
+    setAgentReviews(null);
     propertiesApi
       .getDetail(slug, true)
       .then((detail) => {
@@ -112,7 +115,9 @@ export function PropertyDetailPage() {
     if (action.scrollY > 0) {
       requestAnimationFrame(() => window.scrollTo({ top: action.scrollY }));
     }
-    if (action.type === "save_property" && action.payload?.propertyId === property.id) {
+    const matchesProp = action.payload?.propertyId === property.id;
+    const isTransactable = property.status === "published" || property.status === "reserved";
+    if (action.type === "save_property" && matchesProp) {
       propertiesApi
         .saveProperty(property.id)
         .then(() => {
@@ -120,12 +125,30 @@ export function PropertyDetailPage() {
           setToast("Signed in - listing saved to your Customer Portal!");
         })
         .catch(() => { });
-    } else if (action.type === "open_booking" && hasPermission("inspections.book")) {
-      requestAnimationFrame(() => setInspectOpen(true));
-    } else if (action.type === "open_offer" && hasPermission("offers.create")) {
-      requestAnimationFrame(() => setOfferOpen(true));
+    } else if (action.type === "open_booking" && matchesProp && isTransactable) {
+      if (hasPermission("inspections.book")) {
+        requestAnimationFrame(() => setInspectOpen(true));
+      } else {
+        setToast("Switch to a Customer account to book an inspection.");
+      }
+    } else if (action.type === "open_offer" && matchesProp && isTransactable) {
+      if (hasPermission("offers.create")) {
+        requestAnimationFrame(() => setOfferOpen(true));
+      } else {
+        setToast("Only Customer or Admin accounts can place offers on listings.");
+      }
+    } else if (action.type === "start_chat" && matchesProp && isTransactable) {
+      if (hasPermission("chat.access")) {
+        inquiriesApi
+          .startOrGet(
+            property.id,
+            `Hi, I would like more information about ${property.title}.`,
+          )
+          .then((thread) => navigate(`/messages?thread=${thread.id}`))
+          .catch((err) => setToast(err instanceof Error ? err.message : "Could not open chat"));
+      }
     }
-  }, [user, property, hasPermission]);
+  }, [user, property, hasPermission, navigate]);
 
   if (notFound) {
     return (
@@ -209,25 +232,41 @@ export function PropertyDetailPage() {
       navigate("/login", { state: { from: `/properties/${property.slug}` } });
       return;
     }
-    if (saved) {
-      await propertiesApi.unsaveProperty(property.id);
-      setSaved(false);
-      setToast("Removed from your saved listings.");
-    } else {
-      await propertiesApi.saveProperty(property.id);
-      setSaved(true);
-      setToast("Saved to your Customer Portal!");
+    try {
+      if (saved) {
+        await propertiesApi.unsaveProperty(property.id);
+        setSaved(false);
+        setToast("Removed from your saved listings.");
+      } else {
+        await propertiesApi.saveProperty(property.id);
+        setSaved(true);
+        setToast("Saved to your Customer Portal!");
+      }
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Could not update saved state");
     }
   }
 
   async function handleStartChat() {
-    if (!user) return navigate("/login", { state: { from: `/properties/${property?.slug}` } });
     if (!property) return;
-    const thread = await inquiriesApi.startOrGet(
-      property.id,
-      `Hi, I would like more information about ${property.title}.`,
-    );
-    navigate(`/messages?thread=${thread.id}`);
+    if (!user) {
+      setPendingAction({
+        type: "start_chat",
+        returnTo: `/properties/${property.slug}`,
+        payload: { propertyId: property.id },
+      });
+      navigate("/login", { state: { from: `/properties/${property.slug}` } });
+      return;
+    }
+    try {
+      const thread = await inquiriesApi.startOrGet(
+        property.id,
+        `Hi, I would like more information about ${property.title}.`,
+      );
+      navigate(`/messages?thread=${thread.id}`);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Could not start inquiry thread");
+    }
   }
 
   const canTransact = property.status === "published" || property.status === "reserved";
@@ -350,10 +389,11 @@ export function PropertyDetailPage() {
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
             <span className="inline-flex items-center gap-1 font-medium text-ink">
               <Star size={13} className="fill-amber-400 text-amber-400" />
-              {agentReviews && agentReviews.average_rating !== null && agentReviews.total_reviews > 0
-                ? `${agentReviews.average_rating.toFixed(1)} · ${agentReviews.total_reviews} ${agentReviews.total_reviews === 1 ? "review" : "reviews"
-                }`
-                : "New listing"}
+              {reviewsSummary && reviewsSummary.average_rating !== null && reviewsSummary.total_reviews > 0
+                ? `${reviewsSummary.average_rating.toFixed(1)} · ${reviewsSummary.total_reviews} ${reviewsSummary.total_reviews === 1 ? "listing review" : "listing reviews"}`
+                : agentReviews && agentReviews.average_rating !== null && agentReviews.total_reviews > 0
+                  ? `Agent ${agentReviews.average_rating.toFixed(1)} (${agentReviews.total_reviews}) · New listing`
+                  : "New listing"}
             </span>
             <span>·</span>
             <span className="inline-flex items-center gap-1">
@@ -462,9 +502,13 @@ export function PropertyDetailPage() {
                 </span>
                 <div>
                   <h2 className="text-sm font-semibold text-ink">Title &amp; Certificates</h2>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    {getCertificateLabel(property.title_document_type)}
-                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <TitleBadge
+                      docType={property.title_document_type}
+                      verified={property.title_verified}
+                      verificationStatus={property.title_verification_status}
+                    />
+                  </div>
                 </div>
               </div>
               <button
@@ -486,8 +530,8 @@ export function PropertyDetailPage() {
               <div>
                 <h2 className="text-base font-semibold text-ink">Verified Customer Reviews</h2>
                 <p className="mt-0.5 text-xs text-ink-muted">
-                  {reviewsSummary && reviewsSummary.total_reviews > 0
-                    ? `${reviewsSummary.average_rating} / 5 average across ${reviewsSummary.total_reviews} verified viewing(s)`
+                  {reviewsSummary && reviewsSummary.average_rating !== null && reviewsSummary.total_reviews > 0
+                    ? `${reviewsSummary.average_rating.toFixed(1)} / 5 average across ${reviewsSummary.total_reviews} verified viewing(s)`
                     : "Only customers who completed a viewing or closing can publish a review."}
                 </p>
               </div>
@@ -554,35 +598,56 @@ export function PropertyDetailPage() {
         </aside>
       </div>
 
-      {/* Mobile Sticky Decision Bar (keeps primary CTAs anchored while browsing on phones/tablets) */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 px-4 py-3 shadow-(--shadow-elevated) backdrop-blur-md lg:hidden">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+      {/* Mobile Sticky Decision Bar (keeps primary CTAs + floating fee breakdown anchored) */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-(--shadow-elevated) backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <NairaPrice
-              amount={property.price_ngn}
-              period={property.rent_period}
-              className="text-lg font-bold"
-            />
-            <p className="truncate text-[11px] text-ink-muted">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <NairaPrice
+                amount={property.price_ngn}
+                period={property.rent_period}
+                className="text-base font-bold sm:text-lg"
+              />
+              {property.total_initial_ngn > property.price_ngn && (
+                <PriceBreakdownTag
+                  compact
+                  priceNgn={property.price_ngn}
+                  totalInitialNgn={property.total_initial_ngn}
+                  agencyFeeNgn={property.agency_fee_ngn}
+                  legalFeeNgn={property.legal_fee_ngn}
+                  cautionFeeNgn={property.caution_fee_ngn}
+                  serviceChargeNgn={property.service_charge_ngn}
+                />
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-ink-muted">
               {agentReviews && agentReviews.average_rating !== null && agentReviews.total_reviews > 0
-                ? `★ ${agentReviews.average_rating.toFixed(1)} (${agentReviews.total_reviews}) · Verified title`
-                : getCertificateLabel(property.title_document_type).split(" (")[0]}
+                ? `★ ${agentReviews.average_rating.toFixed(1)} (${agentReviews.total_reviews})${property.title_verified ? " · Doc verified" : " · Doc declared"}`
+                : `${getCertificateLabel(property.title_document_type).split(" (")[0]} · ${property.title_verified ? "Verified" : "Unverified"}`}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleStartChat}
+              aria-label="Message Agent"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-ink hover:bg-stone"
+            >
+              <MessageSquare size={15} />
+            </button>
             <button
               type="button"
               disabled={!canTransact}
               onClick={requestBookInspection}
-              className="btn-secondary px-3.5 py-2.5 text-xs"
+              className="btn-secondary px-3 py-2.5 text-xs"
             >
-              Book Viewing
+              View
             </button>
             <button
               type="button"
               disabled={!canTransact}
               onClick={requestMakeOffer}
-              className="btn-primary px-4 py-2.5 text-xs"
+              className="btn-primary px-3.5 py-2.5 text-xs"
             >
               Reserve
             </button>
@@ -619,20 +684,25 @@ export function PropertyDetailPage() {
         propertyTitle={property.title}
         docType={property.title_document_type}
         docUrl={property.title_document_url}
+        verified={property.title_verified}
+        verificationStatus={property.title_verification_status}
       />
       <MakeOfferModal
+        key={`offer-${property.id}`}
         open={offerOpen}
         onClose={() => setOfferOpen(false)}
         property={property}
         onSuccess={() => setToast("Offer submitted! Track it inside your Customer Portal.")}
       />
       <BookInspectionModal
+        key={`inspect-${property.id}`}
         open={inspectOpen}
         onClose={() => setInspectOpen(false)}
         property={property}
         onSuccess={() => setToast("Inspection request sent to the representative.")}
       />
       <ReviewModal
+        key={`review-${property.id}`}
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
         propertyId={property.id}

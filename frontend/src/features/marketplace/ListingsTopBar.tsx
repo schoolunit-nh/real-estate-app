@@ -178,8 +178,8 @@ export function ListingsTopBar({
         })}
       </div>
 
-      {/* Row 2: Unified Where + Keyword + Sort + Filters Modal Trigger + List/Map */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Row 2: Unified Where + Keyword + Sort + Filters Modal Trigger + Desktop List/Map */}
+      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
         <UnifiedWhereInput
           compact
           state={filters.state}
@@ -201,10 +201,24 @@ export function ListingsTopBar({
               sw_lng: undefined,
             })
           }
-          className="min-w-[240px] flex-1 sm:max-w-xs"
+          className="min-w-[180px] flex-1 sm:max-w-xs"
         />
 
-        <div className="relative min-w-[180px] flex-1 sm:max-w-[220px]">
+        <button
+          type="button"
+          onClick={onOpenFilters}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-xs font-medium text-ink transition-colors hover:border-ink sm:hidden"
+        >
+          <SlidersHorizontal size={14} />
+          <span>Filters</span>
+          {activeExtraFilterCount > 0 && (
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-[10px] font-bold text-white">
+              {activeExtraFilterCount}
+            </span>
+          )}
+        </button>
+
+        <div className="relative min-w-[160px] flex-1 sm:max-w-[220px]">
           <Search
             size={13}
             className="absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-faint"
@@ -218,7 +232,7 @@ export function ListingsTopBar({
           />
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex items-center gap-2">
           <select
             aria-label="Sort properties"
             value={filters.sort ?? "newest"}
@@ -235,7 +249,7 @@ export function ListingsTopBar({
           <button
             type="button"
             onClick={onOpenFilters}
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-white px-4 text-xs font-medium text-ink transition-colors hover:border-ink"
+            className="hidden h-10 items-center gap-2 rounded-full border border-line bg-white px-4 text-xs font-medium text-ink transition-colors hover:border-ink sm:inline-flex"
           >
             <SlidersHorizontal size={14} />
             <span>Filters</span>
@@ -246,7 +260,7 @@ export function ListingsTopBar({
             )}
           </button>
 
-          <div className="inline-flex h-10 items-center rounded-full border border-line bg-white p-1">
+          <div className="hidden h-10 items-center rounded-full border border-line bg-white p-1 lg:inline-flex">
             <button
               type="button"
               onClick={() => onChangeViewMode("list")}

@@ -190,9 +190,9 @@ def _build_summary(spec: PropertySpec) -> str:
     if spec.summary:
         return spec.summary
     if spec.listing_type == "land":
-        return f"Verified {spec.area_sqm} m² dry residential plot in {spec.area}, {spec.state} with clean title documentation."
+        return f"Verified {spec.area_sqm} mÃ‚Â² dry residential plot in {spec.area}, {spec.state} with clean title documentation."
     if spec.listing_type == "commercial":
-        return f"{spec.area_sqm} m² {spec.property_type.replace('_', ' ')} in {spec.area} with dedicated power backup and parking."
+        return f"{spec.area_sqm} mÃ‚Â² {spec.property_type.replace('_', ' ')} in {spec.area} with dedicated power backup and parking."
     if spec.listing_type == "shortlet":
         return f"Serviced {spec.bedrooms}-bedroom stay in {spec.area} with 24/7 power, fast Wi-Fi, and gated security."
     if spec.listing_type == "off_plan":
@@ -207,19 +207,19 @@ def _build_description(spec: PropertySpec, street: str) -> str:
         return spec.description
     if spec.listing_type == "land":
         return (
-            f"Positioned along {street} in {spec.area}, {spec.state}, this {spec.area_sqm} m² dry parcel "
+            f"Positioned along {street} in {spec.area}, {spec.state}, this {spec.area_sqm} mÃ‚Â² dry parcel "
             f"features beaconed survey boundaries, paved drainage access, and verified title documentation "
             f"ready for immediate residential or mixed-use development."
         )
     if spec.listing_type == "commercial":
         return (
-            f"Located off {street} in {spec.area}, this {spec.area_sqm} m² commercial unit offers open-plan "
+            f"Located off {street} in {spec.area}, this {spec.area_sqm} mÃ‚Â² commercial unit offers open-plan "
             f"flexibility, reliable power infrastructure, fibre readiness, and accessible client parking."
         )
     furn_label = spec.furnishing.replace("_", " ")
     return (
         f"Set within a serene residential pocket off {street} in {spec.area}, {spec.city}, this {furn_label} "
-        f"{spec.area_sqm} m² home offers balanced room proportions, steady water supply, prepaid metering, "
+        f"{spec.area_sqm} mÃ‚Â² home offers balanced room proportions, steady water supply, prepaid metering, "
         f"and transparent fee documentation inspected by JajaRent."
     )
 
@@ -245,7 +245,7 @@ def build_catalog_properties(specs: List[PropertySpec], now: datetime) -> List[P
     for idx, spec in enumerate(specs, start=1):
         if not (MIN_CATALOG_PRICE_NGN <= spec.price_ngn <= MAX_CATALOG_PRICE_NGN):
             raise ValueError(
-                f"Catalog property #{idx} ({spec.title}) price {spec.price_ngn} is outside ₦300k–₦50M"
+                f"Catalog property #{idx} ({spec.title}) price {spec.price_ngn} is outside Ã¢â€šÂ¦300kÃ¢â‚¬â€œÃ¢â€šÂ¦50M"
             )
         if (spec.state, spec.city, spec.area) not in _VALID_LOCATIONS:
             raise ValueError(
@@ -338,7 +338,7 @@ def build_catalog_properties(specs: List[PropertySpec], now: datetime) -> List[P
                 images=images,
                 gallery=gallery,
                 title_document_type=spec.title_document_type,
-                title_document_url="https://jajarent.ng/docs/sample-title.pdf" if spec.title_verified else None,
+                title_document_url="https://jajarent.com/docs/sample-title.pdf" if spec.title_verified else None,
                 title_verified=spec.title_verified,
                 created_by_id=spec.agent_id,
                 landlord_id=spec.landlord_id,

@@ -1,5 +1,6 @@
-import { BadgeCheck } from "lucide-react";
-import { Combobox, GlassBentoCard, type ComboboxOption } from "../../components/ui";
+import { useEffect, useState } from "react";
+import { BadgeCheck, ShieldCheck } from "lucide-react";
+import { Combobox, GlassBentoCard, PaginationBar, type ComboboxOption } from "../../components/ui";
 import { usersApi } from "../../lib/api";
 import type { Role, UserPublic } from "../../types";
 
@@ -21,26 +22,152 @@ export function UserManagementTable({
   currentUserId,
   onUpdated,
 }: UserManagementTableProps) {
-  async function handleRoleChange(userId: string, role: Role) {
-    await usersApi.updateAdmin(userId, { role });
-    onUpdated();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
+  const pageUsers = users.slice((page - 1) * pageSize, page * pageSize);
+
+  useEffect(() => {
+    setPage(1);
+  }, [users.length]);
+
+  async function handleRoleChange(user: UserPublic, role: Role) {
+    if (role === "admin" && !window.confirm(`Grant full Admin governance privileges to ${user.name}?`)) {
+      return;
+    }
+    setError("");
+    setBusyId(user.id);
+    try {
+      await usersApi.updateAdmin(user.id, { role });
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update user role");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function toggleVerified(user: UserPublic) {
-    await usersApi.updateAdmin(user.id, {
-      is_verified_partner: !user.is_verified_partner,
-    });
-    onUpdated();
+    setError("");
+    setBusyId(user.id);
+    try {
+      await usersApi.updateAdmin(user.id, {
+        is_verified_partner: !user.is_verified_partner,
+      });
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update badge");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function toggleActive(user: UserPublic) {
-    await usersApi.updateAdmin(user.id, { is_active: !user.is_active });
-    onUpdated();
+    if (
+      user.is_active &&
+      !window.confirm(`Deactivate ${user.name}'s account and revoke all active sessions?`)
+    ) {
+      return;
+    }
+    setError("");
+    setBusyId(user.id);
+    try {
+      await usersApi.updateAdmin(user.id, { is_active: !user.is_active });
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update account status");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUnsuspend(user: UserPublic) {
+    setError("");
+    setBusyId(user.id);
+    try {
+      await usersApi.updateAdmin(user.id, { is_suspended: false });
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not unsuspend user");
+    } finally {
+      setBusyId(null);
+    }
   }
 
   return (
     <GlassBentoCard title={`Accounts & Partner Verification (${users.length})`} className="overflow-hidden p-0">
-      <div className="overflow-x-auto">
+      {error && (
+        <div className="border-b border-red-200 bg-red-50 px-5 py-2.5 text-xs text-danger">
+          {error}
+        </div>
+      )}
+      {/* Mobile Card View */}
+      <div className="divide-y divide-line md:hidden">
+        {pageUsers.map((u) => (
+          <div key={u.id} className="space-y-3 p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-ink">{u.name}</p>
+                <p className="truncate text-xs text-ink-faint">
+                  {u.email} · {u.phone}
+                </p>
+                {u.agency_name && (
+                  <p className="mt-0.5 text-xs text-ink-muted">{u.agency_name}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={u.id === currentUserId || busyId === u.id}
+                onClick={() => void toggleActive(u)}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium disabled:opacity-40 ${
+                  u.is_active ? "bg-stone text-ink" : "bg-red-50 text-danger"
+                }`}
+              >
+                {u.is_active ? "Active" : "Deactivated"}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-[140px] flex-1">
+                <Combobox
+                  options={ROLE_OPTIONS}
+                  value={u.role}
+                  onChange={(v) => v && void handleRoleChange(u, v as Role)}
+                  clearable={false}
+                  disabled={u.id === currentUserId || busyId === u.id}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={busyId === u.id}
+                onClick={() => void toggleVerified(u)}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40 ${
+                  u.is_verified_partner
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    : "border-line bg-white text-ink-muted"
+                }`}
+              >
+                <BadgeCheck size={13} />
+                {u.is_verified_partner ? "Verified" : "Unverified"}
+              </button>
+              {u.is_suspended && (
+                <button
+                  type="button"
+                  disabled={busyId === u.id}
+                  onClick={() => void handleUnsuspend(u)}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900"
+                >
+                  <ShieldCheck size={12} /> Unsuspend
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full min-w-[760px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-line bg-stone/70 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -52,7 +179,7 @@ export function UserManagementTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {users.map((u) => (
+            {pageUsers.map((u) => (
               <tr key={u.id} className="hover:bg-white/60">
                 <td className="px-5 py-3.5">
                   <p className="font-medium text-ink">{u.name}</p>
@@ -65,16 +192,17 @@ export function UserManagementTable({
                   <Combobox
                     options={ROLE_OPTIONS}
                     value={u.role}
-                    onChange={(v) => v && handleRoleChange(u.id, v as Role)}
+                    onChange={(v) => v && void handleRoleChange(u, v as Role)}
                     clearable={false}
-                    disabled={u.id === currentUserId}
+                    disabled={u.id === currentUserId || busyId === u.id}
                   />
                 </td>
                 <td className="px-5 py-3.5">
                   <button
                     type="button"
-                    onClick={() => toggleVerified(u)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium ${u.is_verified_partner
+                    disabled={busyId === u.id}
+                    onClick={() => void toggleVerified(u)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium disabled:opacity-40 ${u.is_verified_partner
                         ? "border-emerald-300 bg-emerald-50 text-emerald-800"
                         : "border-line bg-white text-ink-muted"
                       }`}
@@ -84,23 +212,45 @@ export function UserManagementTable({
                   </button>
                 </td>
                 <td className="px-5 py-3.5 text-right">
-                  <button
-                    type="button"
-                    disabled={u.id === currentUserId}
-                    onClick={() => toggleActive(u)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium disabled:opacity-40 ${u.is_active
-                        ? "bg-stone text-ink hover:bg-red-50 hover:text-danger"
-                        : "bg-red-50 text-danger"
-                      }`}
-                  >
-                    {u.is_active ? "Active" : "Suspended"}
-                  </button>
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    {u.is_suspended && (
+                      <button
+                        type="button"
+                        disabled={busyId === u.id}
+                        onClick={() => void handleUnsuspend(u)}
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-40"
+                        title="Clear Ops suspension"
+                      >
+                        <ShieldCheck size={12} /> Ops Suspended · Unsuspend
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={u.id === currentUserId || busyId === u.id}
+                      onClick={() => void toggleActive(u)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium disabled:opacity-40 ${u.is_active
+                          ? "bg-stone text-ink hover:bg-red-50 hover:text-danger"
+                          : "bg-red-50 text-danger"
+                        }`}
+                    >
+                      {u.is_active ? "Active" : "Deactivated"}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <PaginationBar
+        page={page}
+        hasNext={page * pageSize < users.length}
+        totalItems={users.length}
+        pageSize={pageSize}
+        currentCount={pageUsers.length}
+        onPageChange={setPage}
+        className="rounded-none border-x-0 border-b-0"
+      />
     </GlassBentoCard>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, FileWarning, XCircle } from "lucide-react";
 import { FeeBreakdownCard, GlassBentoCard, StatusPill, TitleBadge } from "../../components/ui";
 import { propertiesApi, resolveMediaUrl } from "../../lib/api";
@@ -17,13 +17,25 @@ export function ReviewInspectorPane({ property, onReviewed }: ReviewInspectorPan
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    setNotes("");
+    setTitleVerified(property.title_verified);
+    setError("");
+  }, [property.id, property.title_verified]);
+
   async function submitDecision(decision: "approve" | "request_changes" | "reject") {
     setError("");
     setBusy(true);
     try {
       await propertiesApi.review(property.id, {
         decision,
-        notes: notes.trim() || (decision === "approve" ? "Approved & title verified by Admin." : ""),
+        notes:
+          notes.trim() ||
+          (decision === "approve"
+            ? titleVerified
+              ? "Approved & title verified by Admin."
+              : "Approved by Admin."
+            : ""),
         title_verified: titleVerified,
       });
       setNotes("");

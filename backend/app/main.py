@@ -15,10 +15,12 @@ from .routers import (
     analytics,
     inquiries,
     inspections,
+    kyc,
     locations,
     notifications,
     offers,
     ops,
+    payments,
     properties,
     reviews,
     transactions,
@@ -50,7 +52,8 @@ async def lifespan(app: FastAPI):
     with Session(engine) as session:
         seed_locations_if_needed(session)
         seed_amenities_if_needed(session)
-        seed_data(session)
+        if settings.seed_demo_data:
+            seed_data(session)
     yield
 
 
@@ -87,6 +90,8 @@ app.include_router(inquiries.router)
 app.include_router(users.router)
 app.include_router(analytics.router)
 app.include_router(uploads.router)
+app.include_router(payments.router)
+app.include_router(kyc.router)
 
 
 @app.get("/api/health", tags=["health"])

@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { Eye, ReceiptText } from "lucide-react";
-import { EmptyState, GlassBentoCard } from "../../components/ui";
+import { EmptyState, GlassBentoCard, PaginationBar } from "../../components/ui";
 import { formatDate, formatNaira } from "../../lib/format";
 import type { Transaction } from "../../types";
 
@@ -9,6 +10,13 @@ interface BuyerLedgerTableProps {
 }
 
 export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTableProps) {
+  const [page, setPage] = useState(1);
+  const pageSize = 15;
+
+  useEffect(() => {
+    setPage(1);
+  }, [transactions.length]);
+
   if (transactions.length === 0) {
     return (
       <EmptyState
@@ -19,9 +27,56 @@ export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTablePro
     );
   }
 
+  const pageTxns = transactions.slice((page - 1) * pageSize, page * pageSize);
+
   return (
     <GlassBentoCard className="overflow-hidden p-0">
-      <div className="overflow-x-auto">
+      {/* Mobile Card List */}
+      <div className="divide-y divide-line md:hidden">
+        {pageTxns.map((txn) => (
+          <div
+            key={txn.id}
+            onClick={() => onSelect(txn)}
+            className="cursor-pointer space-y-2.5 p-4 transition-colors active:bg-stone/50"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-mono text-xs font-semibold text-ink">{txn.reference_code}</p>
+                <p className="mt-0.5 line-clamp-1 text-sm font-semibold text-ink">
+                  {txn.property?.title ?? txn.property_id}
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Buyer: {txn.buyer?.name ?? txn.buyer_id}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full border border-line bg-stone px-2.5 py-0.5 text-[11px] font-medium capitalize text-ink">
+                {txn.transaction_type}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-line/70 pt-2.5">
+              <div>
+                <p className="font-mono text-sm font-bold text-ink">
+                  {formatNaira(txn.total_paid_ngn)}
+                </p>
+                <p className="text-[11px] text-ink-faint">{formatDate(txn.closed_at)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect(txn);
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium text-ink"
+              >
+                <Eye size={12} /> Inspect
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full min-w-[920px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-line bg-stone/70 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -36,7 +91,7 @@ export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTablePro
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {transactions.map((txn) => (
+            {pageTxns.map((txn) => (
               <tr
                 key={txn.id}
                 onClick={() => onSelect(txn)}
@@ -85,6 +140,15 @@ export function BuyerLedgerTable({ transactions, onSelect }: BuyerLedgerTablePro
           </tbody>
         </table>
       </div>
+      <PaginationBar
+        page={page}
+        hasNext={page * pageSize < transactions.length}
+        totalItems={transactions.length}
+        pageSize={pageSize}
+        currentCount={pageTxns.length}
+        onPageChange={setPage}
+        className="rounded-none border-x-0 border-b-0"
+      />
     </GlassBentoCard>
   );
 }

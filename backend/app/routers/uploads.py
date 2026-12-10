@@ -36,6 +36,8 @@ async def upload_file(
     file_id = new_id()
 
     if ext == ".pdf":
+        if not content.startswith(b"%PDF-"):
+            raise HTTPException(status_code=400, detail="Invalid PDF file header")
         safe_name = f"{file_id}.pdf"
         target_path = upload_dir / safe_name
         target_path.write_bytes(content)

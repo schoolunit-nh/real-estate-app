@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Combobox, Modal, type ComboboxOption } from "../../components/ui";
 import { useFormDraft } from "../../hooks/useFormDraft";
 import { offersApi } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
 import { formatNaira } from "../../lib/format";
 import type { DealType, PropertyDetail } from "../../types";
 
@@ -22,24 +23,29 @@ interface MakeOfferModalProps {
 
 export function MakeOfferModal({ open, onClose, property, onSuccess }: MakeOfferModalProps) {
   const navigate = useNavigate();
-  const defaultType: DealType =
+  const { user } = useAuth();
+  const expectedType: DealType =
     property.listing_type === "rent"
       ? "rental"
       : property.listing_type === "shortlet"
         ? "shortlet"
         : "purchase";
 
+  const draftInit = useMemo(
+    () => ({
+      dealType: expectedType as string,
+      amount: String(property.price_ngn),
+      message: "",
+    }),
+    [expectedType, property.price_ngn],
+  );
   const {
     values: draft,
     setValues: setDraft,
     restored,
     clearDraft,
-  } = useFormDraft(`offer:${property.id}`, {
-    dealType: defaultType as string,
-    amount: String(property.price_ngn),
-    message: "",
-  });
-  const dealType = (draft.dealType as DealType) || defaultType;
+  } = useFormDraft(`offer:${user?.id ?? "anon"}:${property.id}`, draftInit);
+  const dealType = expectedType;
   const amount = draft.amount;
   const message = draft.message;
   const [submitting, setSubmitting] = useState(false);
@@ -72,8 +78,12 @@ export function MakeOfferModal({ open, onClose, property, onSuccess }: MakeOffer
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const offered = Math.round(Number(amount));
+    if (!Number.isFinite(offered) || offered <= 0) {
+      setError("Please enter an offer amount greater than ₦0.");
+      return;
+    }
     setSubmitting(true);
-    const offered = Number(amount) || property.price_ngn;
     try {
       await offersApi.create({
         property_id: property.id,
@@ -153,9 +163,9 @@ export function MakeOfferModal({ open, onClose, property, onSuccess }: MakeOffer
           )}
           <Combobox
             label="Deal Type"
-            options={DEAL_OPTIONS}
+            options={DEAL_OPTIONS.filter((o) => o.value === expectedType)}
             value={dealType}
-            onChange={(v) => setDraft((prev) => ({ ...prev, dealType: v || "purchase" }))}
+            onChange={() => {}}
             clearable={false}
           />
 

@@ -1,6 +1,7 @@
-import { ExternalLink, FileCheck2, FileText } from "lucide-react";
+import { ExternalLink, FileCheck2, FileText, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import { Modal } from "../../components/ui";
 import { resolveMediaUrl } from "../../lib/api";
+import type { TitleVerificationStatus } from "../../types";
 
 const CERTIFICATE_META: Record<string, { label: string; summary: string }> = {
   c_of_o: {
@@ -45,6 +46,8 @@ interface CertificatesModalProps {
   propertyTitle: string;
   docType: string;
   docUrl?: string | null;
+  verified?: boolean;
+  verificationStatus?: TitleVerificationStatus;
 }
 
 export function CertificatesModal({
@@ -53,21 +56,59 @@ export function CertificatesModal({
   propertyTitle,
   docType,
   docUrl,
+  verified = false,
+  verificationStatus,
 }: CertificatesModalProps) {
   const meta = CERTIFICATE_META[docType] ?? {
     label: getCertificateLabel(docType),
-    summary: "Title documentation attached to this property listing.",
+    summary: "Title documentation declared for this property listing.",
   };
   const resolvedUrl = resolveMediaUrl(docUrl);
+  const status: TitleVerificationStatus =
+    verificationStatus ?? (verified ? "verified" : "unverified");
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Property Certificates"
+      title="Property Title & Verification"
       subtitle={propertyTitle}
     >
       <div className="space-y-4">
+        <div
+          className={
+            status === "verified"
+              ? "flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900"
+              : status === "rejected"
+                ? "flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900"
+                : "flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900"
+          }
+        >
+          {status === "verified" ? (
+            <ShieldCheck size={16} className="mt-0.5 shrink-0" />
+          ) : status === "rejected" ? (
+            <ShieldX size={16} className="mt-0.5 shrink-0" />
+          ) : (
+            <ShieldAlert size={16} className="mt-0.5 shrink-0" />
+          )}
+          <div>
+            <p className="font-semibold">
+              {status === "verified"
+                ? "Document Verified by JajaRent.com"
+                : status === "pending"
+                  ? "Document Submitted - Verification Pending"
+                  : status === "rejected"
+                    ? "Document Verification Rejected"
+                    : "Declared by Advertiser - Not Yet Verified by JajaRent.com"}
+            </p>
+            <p className="mt-0.5 leading-relaxed opacity-90">
+              {status === "verified"
+                ? "Our compliance team has reviewed the attached title scan for this listing."
+                : "The document type below is declared by the advertiser. Always conduct independent legal due diligence and inspect original documents before payment."}
+            </p>
+          </div>
+        </div>
+
         <div className="rounded-2xl border border-line bg-stone/50 p-4">
           <div className="flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-ink shadow-xs">

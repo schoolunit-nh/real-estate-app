@@ -98,7 +98,7 @@ class CustomerFlowsTests(unittest.TestCase):
         self.assertGreaterEqual(len(sim.json()), 1)
 
     def test_phase1_and_2_saved_alerts_and_notifications(self) -> None:
-        cust_h = self._headers("customer@jajarent.ng")
+        cust_h = self._headers("customer@jajarent.com")
 
         # Save & list saved property
         saved = self.client.post("/api/saved-properties/prop-ikoyi-1", headers=cust_h)
@@ -136,9 +136,9 @@ class CustomerFlowsTests(unittest.TestCase):
         self.assertEqual(reg.status_code, 201)
 
     def test_phase3_agent_cancellations_priority_rebook_and_ops_pattern_flag(self) -> None:
-        cust_h = self._headers("customer@jajarent.ng")
-        agent_h = self._headers("agent@jajarent.ng")
-        admin_h = self._headers("admin@jajarent.ng")
+        cust_h = self._headers("customer@jajarent.com")
+        agent_h = self._headers("agent@jajarent.com")
+        admin_h = self._headers("admin@jajarent.com")
 
         # Book & cancel 3 inspections by agent -> triggers 3-in-30-days Ops Review Case
         first_insp_id = ""
@@ -215,9 +215,9 @@ class CustomerFlowsTests(unittest.TestCase):
         self.assertEqual(record.json()["cancellations_total"], 3)
 
     def test_phase4_verified_reviews_moderation_dispute_and_dismiss_once(self) -> None:
-        cust_h = self._headers("customer@jajarent.ng")
-        agent_h = self._headers("agent@jajarent.ng")
-        admin_h = self._headers("admin@jajarent.ng")
+        cust_h = self._headers("customer@jajarent.com")
+        agent_h = self._headers("agent@jajarent.com")
+        admin_h = self._headers("admin@jajarent.com")
 
         # 1. Unverified customer cannot review a property without a completed viewing
         unverified = self.client.post(
@@ -226,7 +226,7 @@ class CustomerFlowsTests(unittest.TestCase):
             json={"property_id": "prop-banana-2", "rating": 5, "comment": "Looks nice online"},
         )
         self.assertEqual(unverified.status_code, 403)
-        self.assertIn("support@jajarent.ng", unverified.json()["detail"])
+        self.assertIn("support@jajarent.com", unverified.json()["detail"])
 
         # 2. Complete a viewing -> generates pending review prompt
         booked = self.client.post(
@@ -239,6 +239,12 @@ class CustomerFlowsTests(unittest.TestCase):
             },
         )
         insp_id = booked.json()["id"]
+        confirmed = self.client.patch(
+            f"/api/inspections/{insp_id}",
+            headers=agent_h,
+            json={"status": "confirmed"},
+        )
+        self.assertEqual(confirmed.status_code, 200)
         done = self.client.patch(
             f"/api/inspections/{insp_id}",
             headers=agent_h,
@@ -345,7 +351,7 @@ class CustomerFlowsTests(unittest.TestCase):
         self.assertEqual(cldata["recommended"][0]["area"], "Maitama")
 
         # 4. Signed-in user with seeded offer infers past_activity (damilola -> Victoria Island)
-        dam_h = self._headers("damilola.ogunleye@jajarent.ng")
+        dam_h = self._headers("damilola.ogunleye@jajarent.com")
         act_rec = self.client.get("/api/properties/recommendations", headers=dam_h)
         self.assertEqual(act_rec.status_code, 200)
         adata = act_rec.json()
@@ -357,7 +363,7 @@ class CustomerFlowsTests(unittest.TestCase):
             "/api/auth/register",
             json={
                 "name": "Bio Clue User",
-                "email": "bioclue@jajarent.ng",
+                "email": "bioclue@jajarent.com",
                 "password": "password123",
                 "role": "customer",
             },
@@ -380,7 +386,7 @@ class CustomerFlowsTests(unittest.TestCase):
         self.assertEqual(pdata["recommended"][0]["area"], "Lekki Phase 1")
 
         # 5. Signed-in search history overrides profile/activity on subsequent recommendations
-        cust_h = self._headers("customer@jajarent.ng")
+        cust_h = self._headers("customer@jajarent.com")
         self.client.get("/api/properties/search", params={"area": "Guzape"}, headers=cust_h)
         hist_rec = self.client.get("/api/properties/recommendations", headers=cust_h)
         self.assertEqual(hist_rec.status_code, 200)
@@ -407,8 +413,8 @@ class CustomerFlowsTests(unittest.TestCase):
         self.assertTrue(any(p["area"] == "Victoria Island" for p in vi.json()["places"]))
 
         # 3. Publishing a listing in a brand-new estate auto-registers it in Location
-        agent_h = self._headers("agent@jajarent.ng")
-        admin_h = self._headers("admin@jajarent.ng")
+        agent_h = self._headers("agent@jajarent.com")
+        admin_h = self._headers("admin@jajarent.com")
         draft = self.client.post(
             "/api/properties",
             headers=agent_h,
@@ -474,8 +480,8 @@ class CustomerFlowsTests(unittest.TestCase):
         self.assertEqual(_normalize_nigeria_state("Federal Capital Territory"), "Abuja (FCT)")
         self.assertEqual(_normalize_nigeria_state("Akwa Ibom State"), "Akwa Ibom")
 
-        agent_h = self._headers("agent@jajarent.ng")
-        admin_h = self._headers("admin@jajarent.ng")
+        agent_h = self._headers("agent@jajarent.com")
+        admin_h = self._headers("admin@jajarent.com")
 
         # 2. Agent creates a draft in a non-curated state & custom neighborhood with exact coordinates
         draft = self.client.post(

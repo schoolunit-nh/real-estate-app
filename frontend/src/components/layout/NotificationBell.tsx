@@ -25,15 +25,32 @@ export function NotificationBell() {
   }, [user]);
 
   useEffect(() => {
+    if (!user) {
+      setItems([]);
+      return;
+    }
+    let cancelled = false;
     void load();
-    if (!user) return;
     let unsub = () => {};
     void subscribeForegroundPush(() => {
       void load();
     }).then((fn) => {
-      unsub = fn;
+      if (cancelled) {
+        fn();
+      } else {
+        unsub = fn;
+      }
     });
-    return () => unsub();
+    const timer = !isFcmConfigured()
+      ? window.setInterval(() => {
+          void load();
+        }, 30000)
+      : null;
+    return () => {
+      cancelled = true;
+      unsub();
+      if (timer !== null) window.clearInterval(timer);
+    };
   }, [load, user]);
 
   useEffect(() => {

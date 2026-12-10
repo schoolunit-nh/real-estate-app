@@ -6,7 +6,7 @@ from ..models.customer_features import SavedProperty
 from ..models.deal import Inspection, Offer, Transaction
 from ..models.property import Property, PropertyReviewLog
 from ..models.user import User
-from ..schemas.auth import UserSummary
+from ..schemas.auth import UserPublicProfile, UserSummary
 from ..schemas.deal import InspectionRead, OfferRead, PropertyTiny, TransactionRead
 from ..schemas.property import PropertyDetailRead, PropertyPhoto, PropertyRead, PropertyReviewLogRead
 from .nigeria_locations import AREA_COORDINATES
@@ -43,6 +43,19 @@ def _resolve_gallery(prop: Property) -> List[PropertyPhoto]:
         for idx, url in enumerate(prop.images or [])
         if url
     ]
+
+
+def to_user_public_profile(user: Optional[User]) -> Optional[UserPublicProfile]:
+    if not user:
+        return None
+    return UserPublicProfile(
+        id=user.id,
+        name=user.name,
+        role=user.role,
+        agency_name=user.agency_name,
+        is_verified_partner=user.is_verified_partner,
+        avatar_url=user.avatar_url,
+    )
 
 
 def to_user_summary(user: Optional[User]) -> Optional[UserSummary]:
@@ -155,6 +168,15 @@ def build_property_read(
         title_document_type=prop.title_document_type,
         title_document_url=prop.title_document_url,
         title_verified=prop.title_verified,
+        title_verification_status=(
+            "verified" if prop.title_verified and prop.title_verification_status == "unverified" else prop.title_verification_status
+        ),
+        title_verification_notes=prop.title_verification_notes,
+        listing_tier=prop.listing_tier,
+        tier_payment_status=prop.tier_payment_status,
+        tier_amount_ngn=prop.tier_amount_ngn,
+        tier_payment_reference=prop.tier_payment_reference,
+        featured_until=prop.featured_until,
         created_by_id=prop.created_by_id,
         landlord_id=prop.landlord_id,
         agent_id=prop.agent_id,
@@ -168,9 +190,9 @@ def build_property_read(
         views_count=prop.views_count,
         created_at=prop.created_at,
         updated_at=prop.updated_at,
-        creator=to_user_summary(users.get(prop.created_by_id)),
-        landlord=to_user_summary(users.get(prop.landlord_id) if prop.landlord_id else None),
-        agent=to_user_summary(users.get(prop.agent_id) if prop.agent_id else None),
+        creator=to_user_public_profile(users.get(prop.created_by_id)),
+        landlord=to_user_public_profile(users.get(prop.landlord_id) if prop.landlord_id else None),
+        agent=to_user_public_profile(users.get(prop.agent_id) if prop.agent_id else None),
         is_saved=(prop.id in saved_ids) if saved_ids else False,
     )
 
@@ -201,17 +223,24 @@ def hydrate_property_detail(
     session: Session,
     prop: Property,
     current_user_id: Optional[str] = None,
+    include_internal: bool = True,
 ) -> PropertyDetailRead:
-    logs = session.exec(
-        select(PropertyReviewLog)
-        .where(PropertyReviewLog.property_id == prop.id)
-        .order_by(PropertyReviewLog.created_at.desc())
-    ).all()
+    logs = (
+        session.exec(
+            select(PropertyReviewLog)
+            .where(PropertyReviewLog.property_id == prop.id)
+            .order_by(PropertyReviewLog.created_at.desc())
+        ).all()
+        if include_internal
+        else []
+    )
     uid_set = {prop.created_by_id, prop.landlord_id, prop.agent_id}
     uid_set.update(log.actor_id for log in logs)
     users = load_users_map(session, uid_set)
     saved_ids = _load_saved_ids(session, current_user_id)
     base = build_property_read(prop, users, saved_ids)
+    if not include_internal:
+        base.review_notes = None
     log_reads = [
         PropertyReviewLogRead(
             id=log.id,
@@ -242,6 +271,10 @@ def hydrate_offers(session: Session, offers: list[Offer]) -> list[OfferRead]:
             customer_id=o.customer_id,
             deal_type=o.deal_type,
             offered_amount_ngn=o.offered_amount_ngn,
+            agency_fee_ngn=o.agency_fee_ngn,
+            legal_fee_ngn=o.legal_fee_ngn,
+            caution_fee_ngn=o.caution_fee_ngn,
+            service_charge_ngn=o.service_charge_ngn,
             message=o.message,
             payment_reference_note=o.payment_reference_note,
             proof_url=o.proof_url,

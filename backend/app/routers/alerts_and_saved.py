@@ -9,11 +9,85 @@ from ..models.property import Property
 from ..models.user import User
 from ..rbac import get_current_user
 from ..schemas.property import SavedPropertyRead, SearchAlertCreate, SearchAlertRead
-from ..security import new_id
+from ..security import new_id, utc_now
 from ..services.hydrators import hydrate_properties
 from ..services.notifications import notify_user
 
 router = APIRouter(prefix="/api", tags=["customer-features"])
+MAX_ALERTS_PER_USER = 20
+
+
+def _property_matches_alert(prop: Property, filters: dict) -> bool:
+    if not filters:
+        return True
+    lt = filters.get("listing_type")
+    if lt and prop.listing_type != lt:
+        return False
+    pt = filters.get("property_type")
+    if pt and prop.property_type != pt:
+        return False
+    st = filters.get("state")
+    if st and prop.state.lower() != str(st).strip().lower():
+        return False
+    ct = filters.get("city")
+    if ct and prop.city.lower() != str(ct).strip().lower():
+        return False
+    ar = filters.get("area")
+    if ar and prop.area.lower() != str(ar).strip().lower():
+        return False
+    if filters.get("bedrooms") is not None:
+        try:
+            if prop.bedrooms < int(filters["bedrooms"]):
+                return False
+        except (TypeError, ValueError):
+            pass
+    if filters.get("min_price") is not None:
+        try:
+            if prop.price_ngn < int(filters["min_price"]):
+                return False
+        except (TypeError, ValueError):
+            pass
+    if filters.get("max_price") is not None:
+        try:
+            if prop.price_ngn > int(filters["max_price"]):
+                return False
+        except (TypeError, ValueError):
+            pass
+    return True
+
+
+def match_search_alerts_for_property(session: Session, prop: Property) -> int:
+    """Notify users whose active SearchAlerts match a newly published property."""
+    if prop.status != "published":
+        return 0
+    alerts = session.exec(
+        select(SearchAlert).where(SearchAlert.is_active == True)  # noqa: E712
+    ).all()
+    if not alerts:
+        return 0
+    matched = 0
+    now = utc_now()
+    for alert in alerts:
+        if not _property_matches_alert(prop, alert.filters_json or {}):
+            continue
+        user = session.get(User, alert.user_id)
+        if not user or not user.is_active or user.is_suspended:
+            continue
+        alert.last_matched_at = now
+        session.add(alert)
+        notify_user(
+            session,
+            user=user,
+            category="search_alert",
+            title=f"New match for \"{alert.label}\"",
+            body=f"{prop.title} in {prop.area or prop.city}, {prop.state} just published at ₦{prop.price_ngn:,}.",
+            target_route=f"/properties/{prop.slug}",
+            send_push=True,
+            send_email=True,
+            metadata={"alert_id": alert.id, "property_id": prop.id},
+        )
+        matched += 1
+    return matched
 
 
 @router.get("/saved-properties", response_model=List[SavedPropertyRead])
@@ -54,6 +128,8 @@ def save_property(
     prop = session.get(Property, property_id)
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
+    if prop.status not in {"published", "reserved"}:
+        raise HTTPException(status_code=400, detail="Only published listings can be saved")
     existing = session.exec(
         select(SavedProperty).where(
             SavedProperty.user_id == user.id,
@@ -123,9 +199,30 @@ def create_search_alert(
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
+    existing_count = len(
+        session.exec(select(SearchAlert.id).where(SearchAlert.user_id == user.id)).all()
+    )
+    if existing_count >= MAX_ALERTS_PER_USER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"You can watch up to {MAX_ALERTS_PER_USER} active search alerts. Delete an older alert first.",
+        )
+
     clean_filters = {
         k: v for k, v in (payload.filters or {}).items() if v is not None and v != ""
     }
+    for num_key in ("max_price", "min_price", "bedrooms"):
+        if num_key in clean_filters:
+            try:
+                clean_filters[num_key] = int(clean_filters[num_key])
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Invalid numeric value for '{num_key}'",
+                ) from exc
+            if clean_filters[num_key] < 0:
+                raise HTTPException(status_code=422, detail=f"'{num_key}' cannot be negative")
+
     label = payload.label.strip()
     if not label:
         parts = []
@@ -140,7 +237,7 @@ def create_search_alert(
         elif clean_filters.get("state"):
             parts.append(f"in {clean_filters['state']}")
         if clean_filters.get("max_price"):
-            parts.append(f"up to ₦{int(clean_filters['max_price']):,}")
+            parts.append(f"up to ₦{clean_filters['max_price']:,}")
         label = " ".join(parts) or "Saved property search"
 
     alert = SearchAlert(

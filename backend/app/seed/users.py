@@ -18,7 +18,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-admin-1",
         "name": "Adaeze Nwosu",
-        "email": "admin@jajarent.ng",
+        "email": "admin@jajarent.com",
         "phone": "+234 803 410 9901",
         "role": "admin",
         "agency_name": "JajaRent Governance",
@@ -28,7 +28,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-landlord-1",
         "name": "Chief Babajide Adeleke",
-        "email": "landlord@jajarent.ng",
+        "email": "landlord@jajarent.com",
         "phone": "+234 802 311 4400",
         "role": "landlord",
         "agency_name": "Adeleke Holdings Ltd",
@@ -38,7 +38,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-landlord-2",
         "name": "Hajiya Zainab Bello",
-        "email": "zainab.bello@jajarent.ng",
+        "email": "zainab.bello@jajarent.com",
         "phone": "+234 809 550 1820",
         "role": "landlord",
         "agency_name": "Bello Capital Estates",
@@ -48,7 +48,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-agent-1",
         "name": "Tunde Bakare",
-        "email": "agent@jajarent.ng",
+        "email": "agent@jajarent.com",
         "phone": "+234 818 720 3314",
         "role": "agent",
         "agency_name": "PrimeKey Realty Lagos",
@@ -58,7 +58,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-agent-2",
         "name": "Ngozi Okafor",
-        "email": "ngozi.okafor@jajarent.ng",
+        "email": "ngozi.okafor@jajarent.com",
         "phone": "+234 805 642 7711",
         "role": "agent",
         "agency_name": "Capital Crest Brokers",
@@ -68,7 +68,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-1",
         "name": "Chioma Eze",
-        "email": "customer@jajarent.ng",
+        "email": "customer@jajarent.com",
         "phone": "+234 812 904 1185",
         "role": "customer",
         "agency_name": None,
@@ -78,7 +78,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-2",
         "name": "Ibrahim Musa",
-        "email": "ibrahim.musa@jajarent.ng",
+        "email": "ibrahim.musa@jajarent.com",
         "phone": "+234 806 239 4810",
         "role": "customer",
         "agency_name": None,
@@ -88,7 +88,7 @@ ANCHOR_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-3",
         "name": "Damilola Ogunleye",
-        "email": "damilola.ogunleye@jajarent.ng",
+        "email": "damilola.ogunleye@jajarent.com",
         "phone": "+234 703 882 1044",
         "role": "customer",
         "agency_name": None,
@@ -102,7 +102,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-agent-3",
         "name": "Seyi Adeyemi",
-        "email": "seyi.adeyemi@jajarent.ng",
+        "email": "seyi.adeyemi@jajarent.com",
         "phone": "+234 803 771 2208",
         "role": "agent",
         "agency_name": "Mainland & Lekki Homes",
@@ -112,7 +112,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-agent-4",
         "name": "Amina Abdullahi",
-        "email": "amina.abdullahi@jajarent.ng",
+        "email": "amina.abdullahi@jajarent.com",
         "phone": "+234 809 312 6640",
         "role": "agent",
         "agency_name": "Northern Capital Realty",
@@ -122,7 +122,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-agent-5",
         "name": "Emeka Onyeama",
-        "email": "emeka.onyeama@jajarent.ng",
+        "email": "emeka.onyeama@jajarent.com",
         "phone": "+234 814 509 8832",
         "role": "agent",
         "agency_name": "EastGate & Delta Properties",
@@ -132,7 +132,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-agent-6",
         "name": "Chinedu Okeke",
-        "email": "chinedu.okeke@jajarent.ng",
+        "email": "chinedu.okeke@jajarent.com",
         "phone": "+234 807 662 4910",
         "role": "agent",
         "agency_name": "FastTrack Shelters Ltd",
@@ -143,7 +143,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-landlord-3",
         "name": "Alhaji Sadiq Danjuma",
-        "email": "sadiq.danjuma@jajarent.ng",
+        "email": "sadiq.danjuma@jajarent.com",
         "phone": "+234 802 998 3104",
         "role": "landlord",
         "agency_name": "Danjuma Residential Trust",
@@ -153,7 +153,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-landlord-4",
         "name": "Mrs. Folake Adebanjo",
-        "email": "folake.adebanjo@jajarent.ng",
+        "email": "folake.adebanjo@jajarent.com",
         "phone": "+234 805 114 7820",
         "role": "landlord",
         "agency_name": "Adebanjo Urban Estates",
@@ -164,7 +164,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-4",
         "name": "Tolu Balogun",
-        "email": "tolu.balogun@jajarent.ng",
+        "email": "tolu.balogun@jajarent.com",
         "phone": "+234 813 402 1920",
         "role": "customer",
         "agency_name": None,
@@ -174,7 +174,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-5",
         "name": "Halima Yusuf",
-        "email": "halima.yusuf@jajarent.ng",
+        "email": "halima.yusuf@jajarent.com",
         "phone": "+234 809 784 3301",
         "role": "customer",
         "agency_name": None,
@@ -184,7 +184,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-6",
         "name": "Kelechi Nwachukwu",
-        "email": "kelechi.nwachukwu@jajarent.ng",
+        "email": "kelechi.nwachukwu@jajarent.com",
         "phone": "+234 816 552 9043",
         "role": "customer",
         "agency_name": None,
@@ -194,7 +194,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-7",
         "name": "Funmi Adebayo",
-        "email": "funmi.adebayo@jajarent.ng",
+        "email": "funmi.adebayo@jajarent.com",
         "phone": "+234 803 914 2765",
         "role": "customer",
         "agency_name": None,
@@ -204,7 +204,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-8",
         "name": "Tamuno Briggs",
-        "email": "tamuno.briggs@jajarent.ng",
+        "email": "tamuno.briggs@jajarent.com",
         "phone": "+234 805 229 6418",
         "role": "customer",
         "agency_name": None,
@@ -214,7 +214,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-9",
         "name": "Yetunde Salami",
-        "email": "yetunde.salami@jajarent.ng",
+        "email": "yetunde.salami@jajarent.com",
         "phone": "+234 708 611 4932",
         "role": "customer",
         "agency_name": None,
@@ -224,7 +224,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-10",
         "name": "Babatunde Lawal",
-        "email": "babatunde.lawal@jajarent.ng",
+        "email": "babatunde.lawal@jajarent.com",
         "phone": "+234 802 447 8519",
         "role": "customer",
         "agency_name": None,
@@ -234,7 +234,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-11",
         "name": "Chiamaka Obi",
-        "email": "chiamaka.obi@jajarent.ng",
+        "email": "chiamaka.obi@jajarent.com",
         "phone": "+234 810 375 9182",
         "role": "customer",
         "agency_name": None,
@@ -245,7 +245,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-12",
         "name": "Musa Garba",
-        "email": "musa.garba@jajarent.ng",
+        "email": "musa.garba@jajarent.com",
         "phone": "+234 806 812 5534",
         "role": "customer",
         "agency_name": None,
@@ -255,7 +255,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-13",
         "name": "Olumide Akindele",
-        "email": "olumide.akindele@jajarent.ng",
+        "email": "olumide.akindele@jajarent.com",
         "phone": "+234 817 204 6671",
         "role": "customer",
         "agency_name": None,
@@ -265,7 +265,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-14",
         "name": "Ruth Danladi",
-        "email": "ruth.danladi@jajarent.ng",
+        "email": "ruth.danladi@jajarent.com",
         "phone": "+234 809 145 7728",
         "role": "customer",
         "agency_name": None,
@@ -275,7 +275,7 @@ EXTENDED_USERS: List[Dict[str, Any]] = [
     {
         "id": "u-customer-15",
         "name": "Adeola Fashola",
-        "email": "adeola.fashola@jajarent.ng",
+        "email": "adeola.fashola@jajarent.com",
         "phone": "+234 812 630 8845",
         "role": "customer",
         "agency_name": None,

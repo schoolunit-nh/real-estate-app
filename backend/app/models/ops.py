@@ -9,7 +9,7 @@ class AgentCancellationLog(SQLModel, table=True):
 
     id: str = Field(primary_key=True)
     agent_id: str = Field(foreign_key="user.id", index=True)
-    inspection_id: str = Field(foreign_key="inspection.id", index=True)
+    inspection_id: str = Field(foreign_key="inspection.id", unique=True, index=True)
     reason: str = ""
     notice_minutes: int = Field(default=0)
     is_no_show: bool = Field(default=False)

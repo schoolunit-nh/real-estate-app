@@ -7,6 +7,7 @@ import { AuthProvider } from "./lib/auth-context";
 import { CustomerPortalPage } from "./pages/account/CustomerPortalPage";
 import { AdminAmenitiesPage } from "./pages/admin/AdminAmenitiesPage";
 import { AdminBuyerLedgerPage } from "./pages/admin/AdminBuyerLedgerPage";
+import { AdminKycQueuePage } from "./pages/admin/AdminKycQueuePage";
 import { AdminOpsQueuePage } from "./pages/admin/AdminOpsQueuePage";
 import { AdminOverviewPage } from "./pages/admin/AdminOverviewPage";
 import { AdminPropertiesPage } from "./pages/admin/AdminPropertiesPage";
@@ -20,6 +21,7 @@ import { LoginPage } from "./pages/public/LoginPage";
 import { PropertyDetailPage } from "./pages/public/PropertyDetailPage";
 import { RegisterPage } from "./pages/public/RegisterPage";
 import { StudioDealsPage } from "./pages/studio/StudioDealsPage";
+import { StudioKycPage } from "./pages/studio/StudioKycPage";
 import { StudioOverviewPage } from "./pages/studio/StudioOverviewPage";
 import { StudioPropertiesPage } from "./pages/studio/StudioPropertiesPage";
 import { StudioPropertyEditorPage } from "./pages/studio/StudioPropertyEditorPage";
@@ -47,12 +49,25 @@ export default function App() {
           <Route element={<RequireAuth permission="dashboard.admin" />}>
             <Route path="admin" element={<DashboardLayout />}>
               <Route index element={<AdminOverviewPage />} />
-              <Route path="reviews" element={<AdminReviewQueuePage />} />
-              <Route path="ops" element={<AdminOpsQueuePage />} />
-              <Route path="ledger" element={<AdminBuyerLedgerPage />} />
-              <Route path="properties" element={<AdminPropertiesPage />} />
-              <Route path="amenities" element={<AdminAmenitiesPage />} />
-              <Route path="users" element={<AdminUsersRbacPage />} />
+              <Route element={<RequireAuth permission="properties.review" />}>
+                <Route path="reviews" element={<AdminReviewQueuePage />} />
+              </Route>
+              <Route element={<RequireAuth permission="ops.review" />}>
+                <Route path="ops" element={<AdminOpsQueuePage />} />
+              </Route>
+              <Route element={<RequireAuth permission="transactions.view_all" />}>
+                <Route path="ledger" element={<AdminBuyerLedgerPage />} />
+              </Route>
+              <Route element={<RequireAuth permission="properties.manage_all" />}>
+                <Route path="properties" element={<AdminPropertiesPage />} />
+              </Route>
+              <Route element={<RequireAuth permission="amenities.manage" />}>
+                <Route path="amenities" element={<AdminAmenitiesPage />} />
+              </Route>
+              <Route element={<RequireAuth permission="users.manage" />}>
+                <Route path="users" element={<AdminUsersRbacPage />} />
+                <Route path="kyc" element={<AdminKycQueuePage />} />
+              </Route>
             </Route>
           </Route>
 
@@ -63,6 +78,7 @@ export default function App() {
               <Route path="properties/new" element={<StudioPropertyEditorPage />} />
               <Route path="properties/:id/edit" element={<StudioPropertyEditorPage />} />
               <Route path="deals" element={<StudioDealsPage />} />
+              <Route path="kyc" element={<StudioKycPage />} />
             </Route>
           </Route>
 

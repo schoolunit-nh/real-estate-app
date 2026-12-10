@@ -32,6 +32,10 @@ export interface Offer {
   customer_id: string;
   deal_type: DealType;
   offered_amount_ngn: number;
+  agency_fee_ngn?: number;
+  legal_fee_ngn?: number;
+  caution_fee_ngn?: number;
+  service_charge_ngn?: number;
   message: string;
   payment_reference_note: string;
   proof_url?: string | null;

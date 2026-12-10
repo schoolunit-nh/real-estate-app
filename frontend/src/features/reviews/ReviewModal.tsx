@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertCircle, Star } from "lucide-react";
 import { Modal } from "../../components/ui";
 import { useFormDraft } from "../../hooks/useFormDraft";
 import { ApiError, reviewsApi } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
 
 const REVIEW_TAGS = [
   "Punctual",
@@ -30,16 +31,21 @@ export function ReviewModal({
   promptId,
   onSubmitted,
 }: ReviewModalProps) {
+  const { user } = useAuth();
+  const draftInit = useMemo(
+    () => ({
+      rating: 5,
+      tags: [] as string[],
+      comment: "",
+    }),
+    [],
+  );
   const {
     values: draft,
     setValues: setDraft,
     restored,
     clearDraft,
-  } = useFormDraft(`review:${propertyId}`, {
-    rating: 5,
-    tags: [] as string[],
-    comment: "",
-  });
+  } = useFormDraft(`review:${user?.id ?? "anon"}:${propertyId}`, draftInit);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -86,7 +92,7 @@ export function ReviewModal({
       open={open}
       onClose={onClose}
       title="Rate & Review Your Viewing"
-      subtitle={`${propertyTitle} · Verified customers only`}
+      subtitle={`${propertyTitle} Ã‚Â· Verified customers only`}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {restored && (
@@ -171,7 +177,7 @@ export function ReviewModal({
             </p>
             {unverifiedError && (
               <a
-                href="mailto:support@jajarent.ng?subject=Verify%20Completed%20Viewing"
+                href="mailto:support@jajarent.com?subject=Verify%20Completed%20Viewing"
                 className="mt-2 inline-block font-semibold underline"
               >
                 Contact Support to verify your viewing &rarr;

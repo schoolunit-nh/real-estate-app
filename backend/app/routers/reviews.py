@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, SQLModel, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import field_serializer
+from sqlmodel import Field, Session, SQLModel, select
 
 from ..database import get_session
 from ..models.deal import Inspection, Transaction
@@ -11,22 +12,57 @@ from ..models.property import Property
 from ..models.review import Review, ReviewDispute, ReviewPromptState
 from ..models.user import User
 from ..rbac import get_current_user, require_permission
-from ..schemas.auth import UserSummary
+from ..schemas.auth import UserPublicProfile, UserSummary
 from ..schemas.deal import PropertyTiny
-from ..security import new_id
-from ..services.hydrators import load_properties_map, load_users_map, to_property_tiny, to_user_summary
+from ..security import format_utc_iso, new_id, utc_now
+from ..services.hydrators import (
+    load_properties_map,
+    load_users_map,
+    to_property_tiny,
+    to_user_public_profile,
+    to_user_summary,
+)
 from ..services.notifications import notify_user
-from ..services.review_moderation import auto_check_review, evaluate_agent_rating_trend
+from ..services.review_moderation import (
+    ALLOWED_REVIEW_TAGS_MAP,
+    auto_check_review,
+    evaluate_agent_rating_trend,
+    resolve_dispute_record,
+)
 
 router = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
 
 class ReviewCreate(SQLModel):
     property_id: str
+    rating: int = Field(ge=1, le=5)
+    tags: List[str] = Field(default_factory=list, max_length=6)
+    comment: str = Field(min_length=1, max_length=2000)
+    prompt_id: Optional[str] = None
+
+
+class ReviewPublicRead(SQLModel):
+    id: str
+    property_id: str
+    agent_id: str
+    customer_id: str
     rating: int
     tags: List[str] = []
-    comment: str = ""
-    prompt_id: Optional[str] = None
+    comment: str
+    created_at: datetime
+    customer: Optional[UserPublicProfile] = None
+    agent: Optional[UserPublicProfile] = None
+    property: Optional[PropertyTiny] = None
+
+    @field_serializer("created_at")
+    def _ser_created_at(self, dt: datetime) -> Optional[str]:
+        return format_utc_iso(dt)
+
+
+class ReviewPublicSummaryResponse(SQLModel):
+    average_rating: Optional[float] = None
+    total_reviews: int = 0
+    reviews: List[ReviewPublicRead] = []
 
 
 class ReviewRead(SQLModel):
@@ -45,12 +81,11 @@ class ReviewRead(SQLModel):
     agent: Optional[UserSummary] = None
     property: Optional[PropertyTiny] = None
     has_open_dispute: bool = False
+    dispute_status: Optional[str] = None
 
-
-class ReviewSummaryResponse(SQLModel):
-    average_rating: Optional[float] = None
-    total_reviews: int = 0
-    reviews: List[ReviewRead] = []
+    @field_serializer("created_at")
+    def _ser_created_at(self, dt: datetime) -> Optional[str]:
+        return format_utc_iso(dt)
 
 
 class ReviewPromptRead(SQLModel):
@@ -62,16 +97,16 @@ class ReviewPromptRead(SQLModel):
     trigger_type: str
     dismiss_count: int
     property: Optional[PropertyTiny] = None
-    agent: Optional[UserSummary] = None
+    agent: Optional[UserPublicProfile] = None
 
 
 class ReviewModerateRequest(SQLModel):
     decision: Literal["publish", "hold", "remove"]
-    notes: str = ""
+    notes: str = Field(default="", max_length=1000)
 
 
 class ReviewDisputeCreate(SQLModel):
-    reason: str
+    reason: str = Field(min_length=1, max_length=1000)
 
 
 class ReviewDisputeRead(SQLModel):
@@ -87,7 +122,33 @@ class ReviewDisputeRead(SQLModel):
 
 class ReviewDisputeResolveRequest(SQLModel):
     decision: Literal["keep", "remove"]
-    notes: str = ""
+    notes: str = Field(default="", max_length=1000)
+
+
+def _hydrate_public_reviews(session: Session, rows: List[Review]) -> List[ReviewPublicRead]:
+    if not rows:
+        return []
+    uid_set = set()
+    for r in rows:
+        uid_set.update([r.customer_id, r.agent_id])
+    users = load_users_map(session, uid_set)
+    props = load_properties_map(session, [r.property_id for r in rows])
+    return [
+        ReviewPublicRead(
+            id=r.id,
+            property_id=r.property_id,
+            agent_id=r.agent_id,
+            customer_id=r.customer_id,
+            rating=r.rating,
+            tags=r.tags or [],
+            comment=r.comment,
+            created_at=r.created_at,
+            customer=to_user_public_profile(users.get(r.customer_id)),
+            agent=to_user_public_profile(users.get(r.agent_id)),
+            property=to_property_tiny(props.get(r.property_id)),
+        )
+        for r in rows
+    ]
 
 
 def _hydrate_reviews(session: Session, rows: List[Review]) -> List[ReviewRead]:
@@ -99,15 +160,16 @@ def _hydrate_reviews(session: Session, rows: List[Review]) -> List[ReviewRead]:
     users = load_users_map(session, uid_set)
     props = load_properties_map(session, [r.property_id for r in rows])
     review_ids = [r.id for r in rows]
-    open_disputes = {
-        d.review_id
-        for d in session.exec(
-            select(ReviewDispute).where(
-                ReviewDispute.review_id.in_(review_ids),
-                ReviewDispute.status == "open",
-            )
-        ).all()
-    }
+    disputes = session.exec(
+        select(ReviewDispute)
+        .where(ReviewDispute.review_id.in_(review_ids))
+        .order_by(ReviewDispute.created_at.desc())
+    ).all()
+    open_disputes = {d.review_id for d in disputes if d.status == "open"}
+    latest_dispute_status = {}
+    for d in disputes:
+        if d.review_id not in latest_dispute_status:
+            latest_dispute_status[d.review_id] = d.status
     return [
         ReviewRead(
             id=r.id,
@@ -125,6 +187,7 @@ def _hydrate_reviews(session: Session, rows: List[Review]) -> List[ReviewRead]:
             agent=to_user_summary(users.get(r.agent_id)),
             property=to_property_tiny(props.get(r.property_id)),
             has_open_dispute=(r.id in open_disputes),
+            dispute_status=latest_dispute_status.get(r.id),
         )
         for r in rows
     ]
@@ -136,7 +199,7 @@ def list_pending_review_prompts(
     session: Session = Depends(get_session),
 ):
     """Returns pending prompts respecting 'remind once, never nag' (dismiss_count < 2)."""
-    now = datetime.utcnow()
+    now = utc_now()
     rows = session.exec(
         select(ReviewPromptState)
         .where(
@@ -163,7 +226,7 @@ def list_pending_review_prompts(
             trigger_type=r.trigger_type,
             dismiss_count=r.dismiss_count,
             property=to_property_tiny(props.get(r.property_id)),
-            agent=to_user_summary(users.get(r.agent_id)),
+            agent=to_user_public_profile(users.get(r.agent_id)),
         )
         for r in eligible
     ]
@@ -182,7 +245,7 @@ def dismiss_review_prompt(
 
     prompt.dismiss_count += 1
     if prompt.dismiss_count == 1:
-        prompt.remind_after = datetime.utcnow() + timedelta(days=2)
+        prompt.remind_after = utc_now() + timedelta(days=2)
         message = "No problem - we'll remind you once more in a couple of days."
     else:
         prompt.remind_after = None
@@ -202,36 +265,95 @@ def create_review(
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
 
-    # Verified customer check: only after a real completed viewing or closed deal
-    completed_viewing = session.exec(
-        select(Inspection).where(
-            Inspection.property_id == prop.id,
-            Inspection.customer_id == user.id,
-            Inspection.status == "completed",
-        )
-    ).first()
-    closed_deal = session.exec(
-        select(Transaction).where(
-            Transaction.property_id == prop.id,
-            Transaction.buyer_id == user.id,
-        )
-    ).first()
+    clean_comment = payload.comment.strip()
+    if not clean_comment:
+        raise HTTPException(status_code=422, detail="Review comment cannot be empty")
+
+    canonical_tags: List[str] = []
+    for raw_tag in payload.tags:
+        key = raw_tag.strip().lower()
+        if not key:
+            continue
+        if key not in ALLOWED_REVIEW_TAGS_MAP:
+            raise HTTPException(status_code=422, detail=f"Unsupported review tag: {raw_tag}")
+        canonical = ALLOWED_REVIEW_TAGS_MAP[key]
+        if canonical not in canonical_tags:
+            canonical_tags.append(canonical)
+
+    prompt: Optional[ReviewPromptState] = None
+    if payload.prompt_id:
+        prompt = session.get(ReviewPromptState, payload.prompt_id)
+        if not prompt or prompt.user_id != user.id or prompt.property_id != prop.id:
+            raise HTTPException(status_code=404, detail="Review prompt not found")
+
+    completed_viewing: Optional[Inspection] = None
+    closed_deal: Optional[Transaction] = None
+
+    if prompt and prompt.inspection_id:
+        cand = session.get(Inspection, prompt.inspection_id)
+        if cand and cand.customer_id == user.id and cand.property_id == prop.id and cand.status == "completed":
+            completed_viewing = cand
+    if prompt and prompt.transaction_id:
+        cand_txn = session.get(Transaction, prompt.transaction_id)
+        if cand_txn and cand_txn.buyer_id == user.id and cand_txn.property_id == prop.id:
+            closed_deal = cand_txn
+
+    if not completed_viewing:
+        completed_viewing = session.exec(
+            select(Inspection)
+            .where(
+                Inspection.property_id == prop.id,
+                Inspection.customer_id == user.id,
+                Inspection.status == "completed",
+            )
+            .order_by(Inspection.scheduled_at.desc())
+        ).first()
+    if not closed_deal:
+        closed_deal = session.exec(
+            select(Transaction)
+            .where(
+                Transaction.property_id == prop.id,
+                Transaction.buyer_id == user.id,
+            )
+            .order_by(Transaction.closed_at.desc())
+        ).first()
 
     if not completed_viewing and not closed_deal:
         raise HTTPException(
             status_code=403,
-            detail="Only verified customers with a completed viewing or closed deal can leave a review. If you attended a viewing that wasn't marked complete, please contact support@jajarent.ng.",
+            detail="Only verified customers with a completed viewing or closed deal can leave a review. If you attended a viewing that wasn't marked complete, please contact support@jajarent.com.",
         )
 
     agent_id = (
-        (completed_viewing.host_id if completed_viewing else None)
+        (prompt.agent_id if prompt else None)
+        or (completed_viewing.host_id if completed_viewing else None)
         or (closed_deal.agent_id if closed_deal else None)
         or prop.agent_id
         or prop.landlord_id
         or prop.created_by_id
     )
 
-    passed, flag_reason = auto_check_review(payload.comment, payload.rating)
+    if agent_id == user.id:
+        raise HTTPException(status_code=403, detail="You cannot review your own listing or viewing")
+
+    existing_reviews = session.exec(
+        select(Review).where(
+            Review.property_id == prop.id,
+            Review.customer_id == user.id,
+        )
+    ).all()
+    if any(r.moderation_status in {"pending_moderation", "published"} for r in existing_reviews):
+        raise HTTPException(
+            status_code=409,
+            detail="You have already submitted a review for this property.",
+        )
+    if sum(1 for r in existing_reviews if r.moderation_status in {"held", "removed"}) >= 3:
+        raise HTTPException(
+            status_code=409,
+            detail="Maximum review retry attempts reached for this property.",
+        )
+
+    passed, flag_reason = auto_check_review(clean_comment, payload.rating, canonical_tags)
     status = "pending_moderation" if passed else "held"
 
     review = Review(
@@ -241,20 +363,18 @@ def create_review(
         customer_id=user.id,
         inspection_id=completed_viewing.id if completed_viewing else None,
         transaction_id=closed_deal.id if closed_deal else None,
-        rating=max(1, min(5, payload.rating)),
-        tags=[t.strip() for t in payload.tags if t.strip()][:6],
-        comment=payload.comment.strip(),
+        rating=payload.rating,
+        tags=canonical_tags[:6],
+        comment=clean_comment,
         moderation_status=status,
         auto_flag_reason=flag_reason,
     )
     session.add(review)
 
-    # Mark matching prompt completed
-    if payload.prompt_id:
-        prompt = session.get(ReviewPromptState, payload.prompt_id)
-        if prompt and prompt.user_id == user.id:
-            prompt.completed_at = datetime.utcnow()
-            session.add(prompt)
+    now = utc_now()
+    if prompt:
+        prompt.completed_at = now
+        session.add(prompt)
     else:
         prompts = session.exec(
             select(ReviewPromptState).where(
@@ -264,7 +384,7 @@ def create_review(
             )
         ).all()
         for p in prompts:
-            p.completed_at = datetime.utcnow()
+            p.completed_at = now
             session.add(p)
 
     if status == "held":
@@ -285,7 +405,36 @@ def create_review(
     return _hydrate_reviews(session, [review])[0]
 
 
-@router.get("/property/{property_id}", response_model=ReviewSummaryResponse)
+@router.get("/mine", response_model=List[ReviewRead])
+def list_my_reviews(
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    rows = session.exec(
+        select(Review)
+        .where(Review.customer_id == user.id)
+        .order_by(Review.created_at.desc())
+    ).all()
+    return _hydrate_reviews(session, rows)
+
+
+@router.get("/my-agent-reviews", response_model=List[ReviewRead])
+def list_my_agent_reviews(
+    user: User = Depends(require_permission("dashboard.uploader")),
+    session: Session = Depends(get_session),
+):
+    rows = session.exec(
+        select(Review)
+        .where(
+            Review.agent_id == user.id,
+            Review.moderation_status == "published",
+        )
+        .order_by(Review.created_at.desc())
+    ).all()
+    return _hydrate_reviews(session, rows)
+
+
+@router.get("/property/{property_id}", response_model=ReviewPublicSummaryResponse)
 def list_property_reviews(
     property_id: str,
     session: Session = Depends(get_session),
@@ -299,14 +448,14 @@ def list_property_reviews(
         .order_by(Review.created_at.desc())
     ).all()
     avg = round(sum(r.rating for r in rows) / len(rows), 2) if rows else None
-    return ReviewSummaryResponse(
+    return ReviewPublicSummaryResponse(
         average_rating=avg,
         total_reviews=len(rows),
-        reviews=_hydrate_reviews(session, rows),
+        reviews=_hydrate_public_reviews(session, rows),
     )
 
 
-@router.get("/agent/{agent_id}", response_model=ReviewSummaryResponse)
+@router.get("/agent/{agent_id}", response_model=ReviewPublicSummaryResponse)
 def list_agent_reviews(
     agent_id: str,
     session: Session = Depends(get_session),
@@ -320,16 +469,18 @@ def list_agent_reviews(
         .order_by(Review.created_at.desc())
     ).all()
     avg = round(sum(r.rating for r in rows) / len(rows), 2) if rows else None
-    return ReviewSummaryResponse(
+    return ReviewPublicSummaryResponse(
         average_rating=avg,
         total_reviews=len(rows),
-        reviews=_hydrate_reviews(session, rows),
+        reviews=_hydrate_public_reviews(session, rows),
     )
 
 
 @router.get("/admin/queue", response_model=List[ReviewRead])
 def list_moderation_queue(
     status: Optional[str] = None,
+    limit: int = Query(default=100, ge=1, le=300),
+    offset: int = Query(default=0, ge=0),
     _: User = Depends(require_permission("ops.review")),
     session: Session = Depends(get_session),
 ):
@@ -338,7 +489,7 @@ def list_moderation_queue(
         stmt = stmt.where(Review.moderation_status == status)
     else:
         stmt = stmt.where(Review.moderation_status.in_(["pending_moderation", "held"]))
-    stmt = stmt.order_by(Review.created_at.asc())
+    stmt = stmt.order_by(Review.created_at.asc()).offset(offset).limit(limit)
     return _hydrate_reviews(session, session.exec(stmt).all())
 
 
@@ -353,18 +504,18 @@ def moderate_review(
     if not review:
         raise HTTPException(status_code=404, detail="Review not found")
 
+    now = utc_now()
     status_map = {"publish": "published", "hold": "held", "remove": "removed"}
     review.moderation_status = status_map[payload.decision]
     review.moderation_notes = payload.notes.strip()
     review.moderated_by_id = admin.id
-    review.moderated_at = datetime.utcnow()
-    review.updated_at = datetime.utcnow()
+    review.moderated_at = now
+    review.updated_at = now
     session.add(review)
     session.flush()
 
     customer = session.get(User, review.customer_id)
     if payload.decision == "publish":
-        # Feeds agent record & checks for low-rating trend
         evaluate_agent_rating_trend(session, review.agent_id)
         if customer:
             notify_user(
@@ -377,17 +528,20 @@ def moderate_review(
                 send_push=False,
                 send_email=False,
             )
-    elif customer:
-        notify_user(
-            session,
-            user=customer,
-            category="review_prompt",
-            title="Update on your review submission",
-            body=payload.notes.strip() or "Your review could not be published under our moderation guidelines.",
-            target_route="/account",
-            send_push=True,
-            send_email=False,
-        )
+    else:
+        if payload.decision == "remove":
+            evaluate_agent_rating_trend(session, review.agent_id)
+        if customer:
+            notify_user(
+                session,
+                user=customer,
+                category="review_prompt",
+                title="Update on your review submission",
+                body=payload.notes.strip() or "Your review could not be published under our moderation guidelines.",
+                target_route="/account",
+                send_push=True,
+                send_email=False,
+            )
 
     session.commit()
     session.refresh(review)
@@ -406,14 +560,27 @@ def dispute_review(
         raise HTTPException(status_code=404, detail="Published review not found")
     if user.role != "admin" and review.agent_id != user.id:
         raise HTTPException(status_code=403, detail="Only the reviewed agent can dispute this review")
-    if not payload.reason.strip():
+    clean_reason = payload.reason.strip()
+    if not clean_reason:
         raise HTTPException(status_code=400, detail="Please provide a reason for disputing this review")
+
+    existing_dispute = session.exec(
+        select(ReviewDispute).where(
+            ReviewDispute.review_id == review.id,
+            ReviewDispute.status.in_(["open", "kept"]),
+        )
+    ).first()
+    if existing_dispute:
+        raise HTTPException(
+            status_code=409,
+            detail="A dispute for this review is already open or has already been upheld by Ops",
+        )
 
     dispute = ReviewDispute(
         id=new_id(),
         review_id=review.id,
         agent_id=review.agent_id,
-        reason=payload.reason.strip(),
+        reason=clean_reason,
         status="open",
     )
     session.add(dispute)
@@ -424,7 +591,7 @@ def dispute_review(
             trigger_type="review_dispute",
             status="open",
             related_entity_id=dispute.id,
-            summary=f"Agent disputed a {review.rating}-star review: {payload.reason.strip()}",
+            summary=f"Agent disputed a {review.rating}-star review: {clean_reason}",
         )
     )
     session.commit()
@@ -442,37 +609,13 @@ def resolve_review_dispute(
     dispute = session.get(ReviewDispute, dispute_id)
     if not dispute:
         raise HTTPException(status_code=404, detail="Dispute not found")
-    review = session.get(Review, dispute.review_id)
-    if not review:
-        raise HTTPException(status_code=404, detail="Review not found")
-
-    dispute.status = "kept" if payload.decision == "keep" else "removed"
-    dispute.resolution_notes = payload.notes.strip()
-    dispute.resolved_by_id = admin.id
-    dispute.resolved_at = datetime.utcnow()
-    session.add(dispute)
-
-    if payload.decision == "remove":
-        review.moderation_status = "removed"
-        review.moderation_notes = payload.notes.strip() or "Removed after Ops dispute review."
-        review.updated_at = datetime.utcnow()
-        session.add(review)
-
-    # Also close any linked OpsReviewCase
-    linked_cases = session.exec(
-        select(OpsReviewCase).where(
-            OpsReviewCase.related_entity_id == dispute.id,
-            OpsReviewCase.status == "open",
-        )
-    ).all()
-    for c in linked_cases:
-        c.status = "resolved"
-        c.outcome = "keep_review" if payload.decision == "keep" else "remove_review"
-        c.resolution_notes = payload.notes.strip()
-        c.reviewed_by_id = admin.id
-        c.resolved_at = datetime.utcnow()
-        session.add(c)
-
+    resolve_dispute_record(
+        session,
+        admin=admin,
+        dispute=dispute,
+        decision=payload.decision,
+        notes=payload.notes,
+    )
     session.commit()
     session.refresh(dispute)
     return ReviewDisputeRead.model_validate(dispute)

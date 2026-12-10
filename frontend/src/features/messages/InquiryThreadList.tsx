@@ -36,14 +36,21 @@ export function InquiryThreadList({ threads, selectedId, onSelect }: InquiryThre
               <p className="truncate text-xs font-semibold">
                 {t.property?.title ?? t.subject}
               </p>
-              <span
-                className={cn(
-                  "shrink-0 font-mono text-[10px]",
-                  active ? "text-white/60" : "text-ink-faint",
+              <div className="flex shrink-0 items-center gap-1.5">
+                {(t.unread_count ?? 0) > 0 && !active && (
+                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                    {(t.unread_count ?? 0) > 9 ? "9+" : t.unread_count}
+                  </span>
                 )}
-              >
-                {formatDateTime(t.updated_at).split(",")[0]}
-              </span>
+                <span
+                  className={cn(
+                    "font-mono text-[10px]",
+                    active ? "text-white/60" : "text-ink-faint",
+                  )}
+                >
+                  {formatDateTime(t.updated_at).split(",")[0]}
+                </span>
+              </div>
             </div>
             <p
               className={cn(

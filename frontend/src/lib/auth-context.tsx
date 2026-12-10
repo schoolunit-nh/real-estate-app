@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, authApi, getToken, setToken } from "./api";
+import { ApiError, authApi, getToken, notificationsApi, setToken } from "./api";
+import { clearSavedFcmToken, getSavedFcmToken } from "./firebase-push";
+import { clearPendingAction } from "./pending-action";
 import { FALLBACK_RBAC, getHomeRouteForRole, hasUserPermission } from "./permissions";
 import type { RbacConfig, RegisterPayload, UserPublic } from "../types";
 
@@ -70,9 +72,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    const fcmToken = getSavedFcmToken();
     if (getToken()) {
+      if (fcmToken) {
+        notificationsApi.unregisterPushToken(fcmToken).catch(() => {});
+        clearSavedFcmToken();
+      }
       authApi.logout().catch(() => {});
     }
+    clearPendingAction();
     setToken(null);
     setUser(null);
   }, []);

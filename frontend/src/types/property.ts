@@ -11,7 +11,12 @@ export type PropertyStatus =
   | "published"
   | "reserved"
   | "sold"
-  | "rented";
+  | "rented"
+  | "suspended";
+
+export type TitleVerificationStatus = "unverified" | "pending" | "verified" | "rejected";
+export type ListingTier = "free" | "basic_sale" | "featured_sale" | "premium_sale";
+export type TierPaymentStatus = "not_required" | "pending_payment" | "paid" | "failed";
 
 export interface PropertyPhoto {
   url: string;
@@ -67,6 +72,13 @@ export interface Property {
   title_document_type: string;
   title_document_url?: string | null;
   title_verified: boolean;
+  title_verification_status?: TitleVerificationStatus;
+  title_verification_notes?: string | null;
+  listing_tier?: ListingTier;
+  tier_payment_status?: TierPaymentStatus;
+  tier_amount_ngn?: number;
+  tier_payment_reference?: string | null;
+  featured_until?: string | null;
   created_by_id: string;
   landlord_id?: string | null;
   agent_id?: string | null;
@@ -134,6 +146,10 @@ export interface ClosestOptionsBundle {
 
 export interface PropertySearchResponse {
   items: Property[];
+  total?: number;
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
   price_swapped: boolean;
   effective_min_price?: number | null;
   effective_max_price?: number | null;
@@ -216,6 +232,10 @@ export interface PropertyFilters {
   ne_lng?: number;
   sw_lat?: number;
   sw_lng?: number;
+  page?: number;
+  page_size?: number;
+  limit?: number;
+  offset?: number;
 }
 
 export interface InferredLocation {

@@ -20,7 +20,7 @@ export function AboutSection() {
           </p>
           <p className="text-sm leading-relaxed text-ink-muted">
             JajaRent connects buyers with sellers and renters with landlords and
-            agents — giving you a clearer picture of what&rsquo;s available
+            agents - giving you a clearer picture of what&rsquo;s available
             before you spend time and money on viewings, so you can take the
             next step with confidence.
           </p>

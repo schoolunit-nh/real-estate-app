@@ -1,7 +1,7 @@
 import json
 from functools import partial
 
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 from sqlmodel import SQLModel, Session, create_engine
 
 from .config import get_settings
@@ -20,6 +20,14 @@ engine = create_engine(
     json_serializer=json_serializer,
     json_deserializer=json_deserializer,
 )
+
+
+if settings.database_url.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 def _sync_sqlite_missing_columns() -> None:
@@ -45,6 +53,23 @@ def _sync_sqlite_missing_columns() -> None:
         ],
         "property": [
             ("gallery", "JSON"),
+            ("title_verification_status", "VARCHAR NOT NULL DEFAULT 'unverified'"),
+            ("title_verification_notes", "VARCHAR"),
+            ("listing_tier", "VARCHAR NOT NULL DEFAULT 'free'"),
+            ("tier_payment_status", "VARCHAR NOT NULL DEFAULT 'not_required'"),
+            ("tier_amount_ngn", "INTEGER NOT NULL DEFAULT 0"),
+            ("tier_payment_reference", "VARCHAR"),
+            ("featured_until", "DATETIME"),
+        ],
+        "inquirythread": [
+            ("customer_last_read_at", "DATETIME"),
+            ("partner_last_read_at", "DATETIME"),
+        ],
+        "offer": [
+            ("agency_fee_ngn", "INTEGER NOT NULL DEFAULT 0"),
+            ("legal_fee_ngn", "INTEGER NOT NULL DEFAULT 0"),
+            ("caution_fee_ngn", "INTEGER NOT NULL DEFAULT 0"),
+            ("service_charge_ngn", "INTEGER NOT NULL DEFAULT 0"),
         ],
     }
     with engine.begin() as conn:

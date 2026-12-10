@@ -61,7 +61,7 @@ class SeedAndRecommendationsTests(unittest.TestCase):
         self.assertEqual(len(all_props), 213)
         self.assertEqual(len({p.slug for p in all_props}), len(all_props))
 
-        # Every catalog property strictly in ₦300k – ₦50M with valid coordinates & gallery
+        # Every catalog property strictly in Ã¢â€šÂ¦300k Ã¢â‚¬â€œ Ã¢â€šÂ¦50M with valid coordinates & gallery
         for p in cat_props:
             self.assertGreaterEqual(p.price_ngn, 300_000)
             self.assertLessEqual(p.price_ngn, 50_000_000)
@@ -149,7 +149,7 @@ class SeedAndRecommendationsTests(unittest.TestCase):
         self.assertLessEqual(agent6_revs["average_rating"], 3.2)
 
         # Admin moderation queue exposes pending_moderation + held items
-        admin_h = self._headers("admin@jajarent.ng")
+        admin_h = self._headers("admin@jajarent.com")
         queue = self.client.get("/api/reviews/admin/queue", headers=admin_h)
         self.assertEqual(queue.status_code, 200)
         q_statuses = Counter(item["moderation_status"] for item in queue.json())
@@ -168,18 +168,18 @@ class SeedAndRecommendationsTests(unittest.TestCase):
 
     def test_recommendation_system_across_all_personas_and_price_tiers(self) -> None:
         persona_expectations = [
-            ("tolu.balogun@jajarent.ng", "recent_search", "Yaba", "Lagos"),
-            ("halima.yusuf@jajarent.ng", "recent_search", "Gwarinpa", "Abuja (FCT)"),
-            ("kelechi.nwachukwu@jajarent.ng", "recent_search", "Lekki Phase 1", "Lagos"),
-            ("funmi.adebayo@jajarent.ng", "saved_listings", "Surulere", "Lagos"),
-            ("tamuno.briggs@jajarent.ng", "saved_listings", "Old GRA", "Rivers"),
-            ("yetunde.salami@jajarent.ng", "search_alerts", "Ajah", "Lagos"),
-            ("babatunde.lawal@jajarent.ng", "search_alerts", "Bodija", "Oyo"),
-            ("chiamaka.obi@jajarent.ng", "past_activity", "Independence Layout", "Enugu"),
-            ("musa.garba@jajarent.ng", "profile", "Nassarawa GRA", "Kano"),
-            ("olumide.akindele@jajarent.ng", "profile", "Ibara GRA", "Ogun"),
-            ("ruth.danladi@jajarent.ng", "profile", "Jabi", "Abuja (FCT)"),
-            ("adeola.fashola@jajarent.ng", "profile", "Ikeja GRA", "Lagos"),
+            ("tolu.balogun@jajarent.com", "recent_search", "Yaba", "Lagos"),
+            ("halima.yusuf@jajarent.com", "recent_search", "Gwarinpa", "Abuja (FCT)"),
+            ("kelechi.nwachukwu@jajarent.com", "recent_search", "Lekki Phase 1", "Lagos"),
+            ("funmi.adebayo@jajarent.com", "saved_listings", "Surulere", "Lagos"),
+            ("tamuno.briggs@jajarent.com", "saved_listings", "Old GRA", "Rivers"),
+            ("yetunde.salami@jajarent.com", "search_alerts", "Ajah", "Lagos"),
+            ("babatunde.lawal@jajarent.com", "search_alerts", "Bodija", "Oyo"),
+            ("chiamaka.obi@jajarent.com", "past_activity", "Independence Layout", "Enugu"),
+            ("musa.garba@jajarent.com", "profile", "Nassarawa GRA", "Kano"),
+            ("olumide.akindele@jajarent.com", "profile", "Ibara GRA", "Ogun"),
+            ("ruth.danladi@jajarent.com", "profile", "Jabi", "Abuja (FCT)"),
+            ("adeola.fashola@jajarent.com", "profile", "Ikeja GRA", "Lagos"),
         ]
 
         for email, exp_source, exp_area, exp_state in persona_expectations:
@@ -202,7 +202,7 @@ class SeedAndRecommendationsTests(unittest.TestCase):
         self.assertEqual(geo.json()["inferred_location"]["source"], "geolocation")
         self.assertEqual(geo.json()["inferred_location"]["area"], "Old GRA")
 
-        # Price-range search across ₦300k–₦50M tiers returns populated inventory
+        # Price-range search across Ã¢â€šÂ¦300kÃ¢â‚¬â€œÃ¢â€šÂ¦50M tiers returns populated inventory
         for lo, hi in [
             (300_000, 1_000_000),
             (1_000_000, 5_000_000),

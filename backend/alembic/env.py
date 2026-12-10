@@ -5,8 +5,10 @@ from sqlalchemy import engine_from_config, pool
 
 # Make sure SQLModel metadata (all our table definitions) and the app's
 # settings are importable when alembic is invoked from the project root.
+from sqlmodel import SQLModel
+
+import app.models  # noqa: F401  (registers all SQLModel table definitions)
 from app.config import get_settings
-from app.models.models import SQLModel  # noqa: F401  (imports models so they register on metadata)
 
 # this is the Alembic Config object, which provides access to values within
 # the .ini file in use.

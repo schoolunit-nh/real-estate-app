@@ -7,9 +7,14 @@ import type { UserPublic } from "../../types";
 export function AdminUsersRbacPage() {
   const { user, rbac } = useAuth();
   const [users, setUsers] = useState<UserPublic[]>([]);
+  const [error, setError] = useState("");
 
   function load() {
-    usersApi.listAll().then(setUsers).catch(() => {});
+    setError("");
+    usersApi
+      .listAll()
+      .then(setUsers)
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load users"));
   }
 
   useEffect(() => {
@@ -27,6 +32,12 @@ export function AdminUsersRbacPage() {
           inspect permissions served live from the backend.
         </p>
       </div>
+
+      {error && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
+          {error}
+        </div>
+      )}
 
       <UserManagementTable users={users} currentUserId={user?.id} onUpdated={load} />
       <RbacMatrixInspector rbac={rbac} />

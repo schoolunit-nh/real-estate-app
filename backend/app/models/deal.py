@@ -10,6 +10,10 @@ class Offer(SQLModel, table=True):
     customer_id: str = Field(foreign_key="user.id", index=True)
     deal_type: str = Field(default="purchase")  # purchase | rental | shortlet
     offered_amount_ngn: int
+    agency_fee_ngn: int = Field(default=0)
+    legal_fee_ngn: int = Field(default=0)
+    caution_fee_ngn: int = Field(default=0)
+    service_charge_ngn: int = Field(default=0)
     message: str = ""
     payment_reference_note: str = ""
     proof_url: Optional[str] = None
@@ -26,7 +30,7 @@ class Transaction(SQLModel, table=True):
     id: str = Field(primary_key=True)
     reference_code: str = Field(index=True, unique=True)
     property_id: str = Field(foreign_key="property.id", index=True)
-    offer_id: Optional[str] = Field(default=None, foreign_key="offer.id")
+    offer_id: Optional[str] = Field(default=None, foreign_key="offer.id", unique=True)
     buyer_id: str = Field(foreign_key="user.id", index=True)
     landlord_id: Optional[str] = Field(default=None, foreign_key="user.id")
     agent_id: Optional[str] = Field(default=None, foreign_key="user.id")

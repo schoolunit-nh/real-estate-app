@@ -8,3 +8,4 @@ export * from "./comms.api";
 export * from "./notifications.api";
 export * from "./ops.api";
 export * from "./reviews.api";
+export * from "./kyc.api";

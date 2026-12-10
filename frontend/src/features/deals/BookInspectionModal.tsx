@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Combobox, Modal, type ComboboxOption } from "../../components/ui";
 import { useFormDraft } from "../../hooks/useFormDraft";
 import { inspectionsApi } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
 import { formatDateTime } from "../../lib/format";
 import type { InspectionMode, PropertyDetail } from "../../types";
 
@@ -59,19 +60,25 @@ export function BookInspectionModal({
   onSuccess,
 }: BookInspectionModalProps) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [quickSlots] = useState(buildQuickSlots);
   const [defaultDateTime] = useState(() => quickSlots[0].value);
+  const minDateTime = useMemo(() => toLocalInputValue(new Date()), []);
   const partner = property.agent ?? property.landlord ?? property.creator;
+  const draftInit = useMemo(
+    () => ({
+      dateTime: defaultDateTime,
+      mode: "in_person" as string,
+      notes: "",
+    }),
+    [defaultDateTime],
+  );
   const {
     values: draft,
     setValues: setDraft,
     restored,
     clearDraft,
-  } = useFormDraft(`booking:${property.id}`, {
-    dateTime: defaultDateTime,
-    mode: "in_person" as string,
-    notes: "",
-  });
+  } = useFormDraft(`booking:${user?.id ?? "anon"}:${property.id}`, draftInit);
   const dateTime = draft.dateTime;
   const mode = (draft.mode as InspectionMode) || "in_person";
   const notes = draft.notes;
@@ -91,9 +98,18 @@ export function BookInspectionModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const parsed = new Date(dateTime);
+    if (!dateTime || Number.isNaN(parsed.getTime())) {
+      setError("Please select a valid date and time.");
+      return;
+    }
+    if (parsed.getTime() <= Date.now()) {
+      setError("Viewing time must be in the future.");
+      return;
+    }
     setSubmitting(true);
-    const chosenIso = new Date(dateTime).toISOString();
     try {
+      const chosenIso = parsed.toISOString();
       await inspectionsApi.book({
         property_id: property.id,
         scheduled_at: chosenIso,
@@ -198,6 +214,7 @@ export function BookInspectionModal({
               id="inspection-datetime"
               type="datetime-local"
               required
+              min={minDateTime}
               value={dateTime}
               onChange={(e) => setDraft((prev) => ({ ...prev, dateTime: e.target.value }))}
               className="input-field font-mono tabular-nums"

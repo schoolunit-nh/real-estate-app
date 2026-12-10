@@ -9,6 +9,16 @@ export interface OpsSettings {
   updated_at: string;
 }
 
+export interface OpsDisputedReviewSnippet {
+  review_id: string;
+  rating: number;
+  comment: string;
+  tags: string[];
+  moderation_status: string;
+  customer_name: string;
+  property_title: string;
+}
+
 export interface OpsReviewCase {
   id: string;
   agent_id: string;
@@ -22,6 +32,7 @@ export interface OpsReviewCase {
   created_at: string;
   resolved_at?: string | null;
   agent?: UserSummary | null;
+  disputed_review?: OpsDisputedReviewSnippet | null;
 }
 
 export interface AgentCancellationLog {

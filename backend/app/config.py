@@ -18,10 +18,11 @@ class Settings(BaseSettings):
 
     app_name: str = "JajaRent Real Estate API"
     app_version: str = "2.0.0"
+    seed_demo_data: bool = False
 
     # Optional Resend Email API (no SMS)
     resend_api_key: Optional[str] = None
-    resend_from_email: str = "notifications@jajarent.ng"
+    resend_from_email: str = "notifications@jajarent.com"
 
     # Optional Firebase Cloud Messaging (FCM) service account JSON string or file path
     firebase_credentials_json: Optional[str] = None
@@ -30,6 +31,15 @@ class Settings(BaseSettings):
     geocode_provider: str = "photon"
     google_maps_api_key: Optional[str] = None
     mapbox_token: Optional[str] = None
+
+    # Paystack (required for paid featured / premium sale listing promotions)
+    paystack_secret_key: Optional[str] = None
+    paystack_public_key: Optional[str] = None
+    paystack_callback_url: Optional[str] = None
+
+    # Mono Identity Verification (abstracted KYC; falls back to manual admin review on failure)
+    mono_secret_key: Optional[str] = None
+    mono_base_url: str = "https://api.withmono.com"
 
     model_config = SettingsConfigDict(
         env_file=".env",

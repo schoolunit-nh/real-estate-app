@@ -37,9 +37,11 @@ export function BuyerLedgerFilters({
   users,
   properties,
 }: BuyerLedgerFiltersProps) {
-  const buyers = users
-    .filter((u) => u.role === "customer")
-    .map((u) => ({ value: u.id, label: u.name, subtitle: u.email }));
+  const buyers = users.map((u) => ({
+    value: u.id,
+    label: u.name,
+    subtitle: `${u.role}${u.email ? ` · ${u.email}` : ""}`,
+  }));
   const agents = users
     .filter((u) => u.role === "agent")
     .map((u) => ({ value: u.id, label: u.name, subtitle: u.agency_name || u.email }));

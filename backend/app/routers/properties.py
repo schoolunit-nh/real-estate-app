@@ -6,12 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session, or_, select
 
 from ..database import get_session
+from ..models.chat import InquiryThread
 from ..models.customer_features import SavedProperty, SearchAlert, UserSearchHistory
-from ..models.deal import Inspection, Offer
+from ..models.deal import Inspection, Offer, Transaction
 from ..models.location import Location
-from ..models.property import Property
+from ..models.property import Property, PropertyReviewLog
+from ..models.review import Review, ReviewPromptState
 from ..models.user import User
-from ..rbac import get_optional_user, require_permission
+from ..rbac import get_optional_user, has_permission, require_permission
 from ..schemas.property import (
     ActiveMarketRead,
     AreaSuggestion,
@@ -22,15 +24,17 @@ from ..schemas.property import (
     PropertyCreate,
     PropertyDetailRead,
     PropertyRead,
+    PropertyRestoreRequest,
     PropertyReviewRequest,
     PropertySearchResponse,
+    PropertySuspendRequest,
     PropertyUpdate,
     RecommendationsResponse,
     RelaxedFilterOption,
     TypicalPriceRange,
 )
 from ..security import new_id
-from ..services.hydrators import hydrate_properties, hydrate_property_detail
+from ..services.hydrators import hydrate_properties, hydrate_property_detail, load_users_map
 from ..services.nigeria_locations import (
     AREA_COORDINATES,
     build_live_catalog_payload,
@@ -44,8 +48,10 @@ from ..services.nigeria_locations import (
 )
 from ..services.property_pipeline import (
     create_property_draft,
+    restore_property,
     review_property,
     submit_property_for_review,
+    suspend_property,
     update_property_listing,
     user_owns_or_linked,
 )
@@ -123,6 +129,22 @@ def _effective_coords(prop: Property) -> Optional[tuple[float, float]]:
     return None
 
 
+def _apply_ranking_penalty_order(session: Session, props: List[Property]) -> List[Property]:
+    """Demote listings whose primary host has an Ops ranking_penalty while keeping relative order."""
+    if not props:
+        return props
+    host_ids = {p.agent_id or p.landlord_id or p.created_by_id for p in props}
+    users = load_users_map(session, host_ids)
+    if not any(u.ranking_penalty > 0 for u in users.values()):
+        return props
+    return sorted(
+        props,
+        key=lambda p: users.get(p.agent_id or p.landlord_id or p.created_by_id).ranking_penalty
+        if (p.agent_id or p.landlord_id or p.created_by_id) in users
+        else 0,
+    )
+
+
 @router.get("/search", response_model=PropertySearchResponse)
 def search_public_properties(
     listing_type: Optional[str] = None,
@@ -146,6 +168,8 @@ def search_public_properties(
     ne_lng: Optional[float] = None,
     sw_lat: Optional[float] = None,
     sw_lng: Optional[float] = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=16, ge=1, le=100),
     current_user: Optional[User] = Depends(get_optional_user),
     session: Session = Depends(get_session),
 ):
@@ -222,10 +246,12 @@ def search_public_properties(
         if sort in {"nearest", "newest"}:
             with_dist.sort(key=lambda pair: pair[0])
         props = [pair[1] for pair in with_dist]
+    elif sort == "newest":
+        props = _apply_ranking_penalty_order(session, props)
 
     uid = current_user.id if current_user else None
 
-    if current_user and any([effective_area, city, state, q, listing_type, place_label]):
+    if current_user and page == 1 and any([effective_area, city, state, q, listing_type, place_label]):
         try:
             session.add(
                 UserSearchHistory(
@@ -243,11 +269,20 @@ def search_public_properties(
         except Exception:
             session.rollback()
 
-    hydrated_items = hydrate_properties(session, props, current_user_id=uid)
+    total = len(props)
+    start = (page - 1) * page_size
+    end = start + page_size
+    page_props = props[start:end]
+    has_more = end < total
+    hydrated_items = hydrate_properties(session, page_props, current_user_id=uid)
 
-    if hydrated_items:
+    if total > 0:
         return PropertySearchResponse(
             items=hydrated_items,
+            total=total,
+            page=page,
+            page_size=page_size,
+            has_more=has_more,
             price_swapped=price_swapped,
             effective_min_price=eff_min,
             effective_max_price=eff_max,
@@ -426,6 +461,10 @@ def search_public_properties(
 
     return PropertySearchResponse(
         items=[],
+        total=0,
+        page=page,
+        page_size=page_size,
+        has_more=False,
         price_swapped=price_swapped,
         effective_min_price=eff_min,
         effective_max_price=eff_max,
@@ -455,6 +494,8 @@ def list_public_properties(
     featured_only: bool = False,
     q: Optional[str] = None,
     sort: str = "newest",
+    limit: int = Query(default=24, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     current_user: Optional[User] = Depends(get_optional_user),
     session: Session = Depends(get_session),
 ):
@@ -479,6 +520,9 @@ def list_public_properties(
         sort=sort,
     )
     props = session.exec(stmt).all()
+    if sort == "newest":
+        props = _apply_ranking_penalty_order(session, props)
+    props = props[offset : offset + limit]
     return hydrate_properties(
         session,
         props,
@@ -489,6 +533,8 @@ def list_public_properties(
 @router.get("/mine", response_model=List[PropertyRead])
 def list_my_properties(
     status: Optional[str] = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     user: User = Depends(require_permission("dashboard.uploader")),
     session: Session = Depends(get_session),
 ):
@@ -501,7 +547,7 @@ def list_my_properties(
     )
     if status:
         stmt = stmt.where(Property.status == status)
-    stmt = stmt.order_by(Property.updated_at.desc())
+    stmt = stmt.order_by(Property.updated_at.desc()).offset(offset).limit(limit)
     return hydrate_properties(session, session.exec(stmt).all())
 
 
@@ -510,6 +556,8 @@ def list_all_properties_admin(
     status: Optional[str] = None,
     listing_type: Optional[str] = None,
     q: Optional[str] = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     _: User = Depends(require_permission("properties.manage_all")),
     session: Session = Depends(get_session),
 ):
@@ -523,7 +571,7 @@ def list_all_properties_admin(
         stmt = stmt.where(
             or_(Property.title.ilike(pattern), Property.area.ilike(pattern), Property.city.ilike(pattern))
         )
-    stmt = stmt.order_by(Property.updated_at.desc())
+    stmt = stmt.order_by(Property.updated_at.desc()).offset(offset).limit(limit)
     return hydrate_properties(session, session.exec(stmt).all())
 
 
@@ -550,11 +598,14 @@ def get_personalized_recommendations(
     session: Session = Depends(get_session),
 ):
     """Infers customer location from account & search clues and returns tailored recommendations + live active markets."""
-    published = session.exec(
-        select(Property)
-        .where(Property.status.in_(["published", "reserved"]))
-        .order_by(Property.is_featured.desc(), Property.views_count.desc(), Property.published_at.desc())
-    ).all()
+    published = _apply_ranking_penalty_order(
+        session,
+        session.exec(
+            select(Property)
+            .where(Property.status.in_(["published", "reserved"]))
+            .order_by(Property.is_featured.desc(), Property.views_count.desc(), Property.published_at.desc())
+        ).all(),
+    )
 
     live_catalog = build_live_catalog_payload(published)
     active_markets = [ActiveMarketRead(**m) for m in live_catalog.get("active_markets", [])]
@@ -800,6 +851,11 @@ def get_property_detail(
     ).first()
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
+
+    is_privileged = current_user is not None and user_owns_or_linked(current_user, prop)
+    if prop.status not in {"published", "reserved", "sold", "rented"} and not is_privileged:
+        raise HTTPException(status_code=404, detail="Property not found")
+
     if increment_view and prop.status in {"published", "reserved"}:
         prop.views_count += 1
         session.add(prop)
@@ -809,6 +865,7 @@ def get_property_detail(
         session,
         prop,
         current_user_id=current_user.id if current_user else None,
+        include_internal=is_privileged,
     )
 
 
@@ -853,13 +910,43 @@ def submit_property(
 def admin_review_property(
     property_id: str,
     payload: PropertyReviewRequest,
-    admin: User = Depends(require_permission("properties.review", "properties.publish")),
+    admin: User = Depends(require_permission("properties.review")),
+    session: Session = Depends(get_session),
+):
+    if payload.decision == "approve" and not has_permission(admin.role, "properties.publish"):
+        raise HTTPException(status_code=403, detail="Missing required permission(s): properties.publish")
+    prop = session.get(Property, property_id)
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    updated = review_property(session, admin, prop, payload)
+    return hydrate_property_detail(session, updated)
+
+
+@router.post("/{property_id}/suspend", response_model=PropertyDetailRead)
+def admin_suspend_property(
+    property_id: str,
+    payload: PropertySuspendRequest,
+    admin: User = Depends(require_permission("properties.review")),
     session: Session = Depends(get_session),
 ):
     prop = session.get(Property, property_id)
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
-    updated = review_property(session, admin, prop, payload)
+    updated = suspend_property(session, admin, prop, payload)
+    return hydrate_property_detail(session, updated)
+
+
+@router.post("/{property_id}/restore", response_model=PropertyDetailRead)
+def admin_restore_property(
+    property_id: str,
+    payload: PropertyRestoreRequest,
+    admin: User = Depends(require_permission("properties.publish")),
+    session: Session = Depends(get_session),
+):
+    prop = session.get(Property, property_id)
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    updated = restore_property(session, admin, prop, payload)
     return hydrate_property_detail(session, updated)
 
 
@@ -876,6 +963,27 @@ def delete_property_draft(
         raise HTTPException(status_code=403, detail="Not authorized to delete this listing")
     if user.role != "admin" and prop.status not in {"draft", "rejected", "changes_requested"}:
         raise HTTPException(status_code=400, detail="Only unpublished drafts can be deleted")
+
+    has_deal_refs = (
+        session.exec(select(Transaction.id).where(Transaction.property_id == prop.id)).first()
+        or session.exec(select(Offer.id).where(Offer.property_id == prop.id)).first()
+        or session.exec(select(Inspection.id).where(Inspection.property_id == prop.id)).first()
+        or session.exec(select(Review.id).where(Review.property_id == prop.id)).first()
+        or session.exec(select(InquiryThread.id).where(InquiryThread.property_id == prop.id)).first()
+    )
+    if has_deal_refs:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete a property with existing deals, inspections, reviews, or inquiries",
+        )
+
+    for log in session.exec(select(PropertyReviewLog).where(PropertyReviewLog.property_id == prop.id)).all():
+        session.delete(log)
+    for saved in session.exec(select(SavedProperty).where(SavedProperty.property_id == prop.id)).all():
+        session.delete(saved)
+    for prompt in session.exec(select(ReviewPromptState).where(ReviewPromptState.property_id == prop.id)).all():
+        session.delete(prompt)
+
     session.delete(prop)
     session.commit()
     return None

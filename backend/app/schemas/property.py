@@ -1,9 +1,9 @@
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
-from sqlmodel import SQLModel
+from sqlmodel import Field, SQLModel
 
-from .auth import UserSummary
+from .auth import UserPublicProfile
 
 
 class PropertyPhoto(SQLModel):
@@ -43,6 +43,7 @@ class PropertyCreate(SQLModel):
     gallery: Optional[List[PropertyPhoto]] = None
     title_document_type: str = "c_of_o"
     title_document_url: Optional[str] = None
+    listing_tier: Optional[Literal["free", "basic_sale", "featured_sale", "premium_sale"]] = None
     landlord_id: Optional[str] = None
     agent_id: Optional[str] = None
     submit_for_review: bool = False
@@ -54,30 +55,31 @@ class PropertyUpdate(SQLModel):
     description: Optional[str] = None
     listing_type: Optional[Literal["buy", "rent", "shortlet", "land", "off_plan", "commercial"]] = None
     property_type: Optional[str] = None
-    price_ngn: Optional[int] = None
+    price_ngn: Optional[int] = Field(default=None, ge=0)
     rent_period: Optional[Literal["one_time", "yearly", "monthly", "nightly"]] = None
-    agency_fee_ngn: Optional[int] = None
-    legal_fee_ngn: Optional[int] = None
-    caution_fee_ngn: Optional[int] = None
-    service_charge_ngn: Optional[int] = None
+    agency_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    legal_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    caution_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    service_charge_ngn: Optional[int] = Field(default=None, ge=0)
     state: Optional[str] = None
     city: Optional[str] = None
     area: Optional[str] = None
     address: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
-    bedrooms: Optional[int] = None
-    bathrooms: Optional[int] = None
-    toilets: Optional[int] = None
-    parking_spaces: Optional[int] = None
-    floors: Optional[int] = None
-    area_sqm: Optional[int] = None
+    bedrooms: Optional[int] = Field(default=None, ge=0)
+    bathrooms: Optional[int] = Field(default=None, ge=0)
+    toilets: Optional[int] = Field(default=None, ge=0)
+    parking_spaces: Optional[int] = Field(default=None, ge=0)
+    floors: Optional[int] = Field(default=None, ge=0)
+    area_sqm: Optional[int] = Field(default=None, ge=0)
     furnishing: Optional[Literal["unfurnished", "semi_furnished", "furnished"]] = None
     amenities: Optional[List[str]] = None
     images: Optional[List[str]] = None
     gallery: Optional[List[PropertyPhoto]] = None
     title_document_type: Optional[str] = None
     title_document_url: Optional[str] = None
+    listing_tier: Optional[Literal["free", "basic_sale", "featured_sale", "premium_sale"]] = None
     landlord_id: Optional[str] = None
     agent_id: Optional[str] = None
     is_featured: Optional[bool] = None
@@ -87,6 +89,17 @@ class PropertyReviewRequest(SQLModel):
     decision: Literal["approve", "request_changes", "reject"]
     notes: str = ""
     title_verified: Optional[bool] = None
+    title_verification_status: Optional[Literal["unverified", "pending", "verified", "rejected"]] = None
+    title_verification_notes: Optional[str] = None
+
+
+class PropertySuspendRequest(SQLModel):
+    reason: str
+
+
+class PropertyRestoreRequest(SQLModel):
+    target_status: Literal["published", "pending_review"] = "published"
+    notes: str = ""
 
 
 class PropertyReviewLogRead(SQLModel):
@@ -136,6 +149,13 @@ class PropertyRead(SQLModel):
     title_document_type: str
     title_document_url: Optional[str] = None
     title_verified: bool
+    title_verification_status: str = "unverified"
+    title_verification_notes: Optional[str] = None
+    listing_tier: str = "free"
+    tier_payment_status: str = "not_required"
+    tier_amount_ngn: int = 0
+    tier_payment_reference: Optional[str] = None
+    featured_until: Optional[datetime] = None
     created_by_id: str
     landlord_id: Optional[str] = None
     agent_id: Optional[str] = None
@@ -149,9 +169,9 @@ class PropertyRead(SQLModel):
     views_count: int
     created_at: datetime
     updated_at: datetime
-    creator: Optional[UserSummary] = None
-    landlord: Optional[UserSummary] = None
-    agent: Optional[UserSummary] = None
+    creator: Optional[UserPublicProfile] = None
+    landlord: Optional[UserPublicProfile] = None
+    agent: Optional[UserPublicProfile] = None
     is_saved: bool = False
 
 
@@ -203,6 +223,10 @@ class ClosestOptionsBundle(SQLModel):
 
 class PropertySearchResponse(SQLModel):
     items: List[PropertyRead] = []
+    total: int = 0
+    page: int = 1
+    page_size: int = 16
+    has_more: bool = False
     price_swapped: bool = False
     effective_min_price: Optional[int] = None
     effective_max_price: Optional[int] = None

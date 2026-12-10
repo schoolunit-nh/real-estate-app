@@ -87,7 +87,7 @@ export function PublicNavbar() {
     <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex shrink-0 items-center">
-          <JajaRentBrand size={36} subtitle="Nigeria" />
+          <JajaRentBrand size={36} subtitle="JajaRent.com" />
         </Link>
 
         {/* Center: Airbnb-style compact Search Pill on inner property pages, or category links on Home/Auth */}

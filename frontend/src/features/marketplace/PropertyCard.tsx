@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Bath, BedDouble, Building2, Heart, MapPin, Maximize2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { cn, formatNaira, listingTypeLabel } from "../../lib/format";
+import { cn, listingTypeLabel } from "../../lib/format";
 import { getPropertyCoverThumb } from "../../lib/media";
 import type { Property } from "../../types";
-import { NairaPrice, StatusPill } from "../../components/ui";
+import { NairaPrice, PriceBreakdownTag, StatusPill } from "../../components/ui";
 import { getCertificateLabel } from "./CertificatesModal";
 
 const AREA_SQM_LISTING_TYPES = new Set(["buy", "land", "off_plan", "commercial"]);
@@ -65,24 +65,40 @@ export function PropertyCard({ property, onToggleSave }: PropertyCardProps) {
           </button>
         )}
         <div className="absolute bottom-3 left-3">
-          <span className="rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-ink shadow-xs backdrop-blur-xs">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium shadow-xs backdrop-blur-xs",
+              property.title_verified
+                ? "bg-emerald-50/95 text-emerald-800"
+                : "bg-white/95 text-ink-muted",
+            )}
+          >
             {getCertificateLabel(property.title_document_type).split(" (")[0]}
+            <span className="text-[10px] opacity-80">
+              · {property.title_verified ? "Verified" : "Declared"}
+            </span>
           </span>
         </div>
       </div>
 
       <div className="flex flex-1 flex-col justify-between p-5">
         <div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <NairaPrice
               amount={property.price_ngn}
               period={property.rent_period}
               className="text-xl font-semibold"
             />
             {hasAdditionalMoveInFees && (
-              <span className="font-mono text-[11px] tabular-nums text-ink-faint">
-                Total {formatNaira(property.total_initial_ngn, true)}
-              </span>
+              <PriceBreakdownTag
+                compact
+                priceNgn={property.price_ngn}
+                totalInitialNgn={property.total_initial_ngn}
+                agencyFeeNgn={property.agency_fee_ngn}
+                legalFeeNgn={property.legal_fee_ngn}
+                cautionFeeNgn={property.caution_fee_ngn}
+                serviceChargeNgn={property.service_charge_ngn}
+              />
             )}
           </div>
           <h3 className="mt-1.5 line-clamp-1 text-base font-semibold text-ink group-hover:underline">

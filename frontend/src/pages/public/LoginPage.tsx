@@ -1,18 +1,9 @@
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { JajaRentMark } from "../../components/ui";
 import { useAuth } from "../../lib/auth-context";
-import { cn } from "../../lib/format";
 import { peekPendingAction } from "../../lib/pending-action";
-
-const DEMO_ACCOUNTS = [
-  { label: "Customer", email: "customer@jajarent.ng" },
-  { label: "Agent", email: "agent@jajarent.ng" },
-  { label: "Landlord", email: "landlord@jajarent.ng" },
-  { label: "Admin", email: "admin@jajarent.ng" },
-];
-
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -21,8 +12,9 @@ export function LoginPage() {
   const pending = peekPendingAction();
   const from = (location.state as { from?: string } | null)?.from || pending?.returnTo;
 
-  const [email, setEmail] = useState(pending ? "customer@jajarent.ng" : "admin@jajarent.ng");
-  const [password, setPassword] = useState("jajarent2026");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -31,7 +23,7 @@ export function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const user = await login(email, password);
+      const user = await login(email.trim(), password);
       navigate(from || user.home_route || "/", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
@@ -41,15 +33,17 @@ export function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-md flex-col justify-center px-4 py-12">
-      <div className="surface-elevated rounded-3xl bg-white p-7">
-        <div className="mb-5 flex flex-col items-center jutify-center gap-3">
+    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-md flex-col justify-center px-4 py-8 sm:py-12">
+      <div className="surface-elevated rounded-3xl bg-white p-6 sm:p-7">
+        <div className="mb-6 flex flex-col items-center justify-center gap-3 text-center">
           <JajaRentMark size={40} className="shrink-0" />
           <div>
             <h1 className="font-display text-xl font-semibold tracking-tight text-ink">
-              Sign in
-              {/* to JajaRent */}
+              Sign in to JajaRent.com
             </h1>
+            <p className="mt-1 text-xs text-ink-muted">
+              Access your saved homes, viewings, listings, or studio workspace.
+            </p>
           </div>
         </div>
 
@@ -63,19 +57,30 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="input-field"
+              className="input-field min-h-[44px]"
             />
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-ink">Password</span>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="input-field"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="input-field min-h-[44px] pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-stone hover:text-ink"
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </label>
 
           {error && (
@@ -87,7 +92,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="btn-primary w-full py-3 text-sm"
+            className="btn-primary min-h-[44px] w-full py-3 text-sm"
           >
             {loading ? (
               "Signing in..."
@@ -99,39 +104,8 @@ export function LoginPage() {
           </button>
         </form>
 
-        {/* Secondary Quick Demo Switcher placed subordinate below primary form */}
-        <div className="mt-6 border-t border-line pt-4">
-          <div className="mb-2 flex items-center justify-between text-[11px] text-ink-faint">
-            <span>Demo workspace switcher</span>
-            <span className="font-mono">pw: jajarent2026</span>
-          </div>
-          <div className="grid grid-cols-4 gap-1.5">
-            {DEMO_ACCOUNTS.map((acc) => {
-              const active = email === acc.email;
-              return (
-                <button
-                  key={acc.label}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword("jajarent2026");
-                  }}
-                  className={cn(
-                    "rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors",
-                    active
-                      ? "border-brand bg-brand text-white"
-                      : "border-line bg-stone/60 text-ink-muted hover:border-line-strong hover:text-ink",
-                  )}
-                >
-                  {acc.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         <p className="mt-5 text-center text-xs text-ink-muted">
-          New to JajaRent?{" "}
+          New to JajaRent.com?{" "}
           <Link
             to="/register"
             state={from ? { from } : undefined}

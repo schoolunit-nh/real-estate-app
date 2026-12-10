@@ -1,16 +1,19 @@
 from datetime import datetime
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, SQLModel, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlmodel import Field, Session, SQLModel, select
 
 from ..database import get_session
 from ..models.ops import AgentCancellationLog, OpsReviewCase, OpsSettings
+from ..models.review import Review, ReviewDispute
 from ..models.user import User
 from ..rbac import require_permission
 from ..schemas.auth import UserSummary
-from ..services.hydrators import load_users_map, to_user_summary
+from ..security import revoke_user_sessions, utc_now
+from ..services.hydrators import load_properties_map, load_users_map, to_user_summary
 from ..services.notifications import notify_user
+from ..services.review_moderation import resolve_dispute_record
 
 router = APIRouter(prefix="/api/ops", tags=["ops"])
 
@@ -24,10 +27,20 @@ class OpsSettingsRead(SQLModel):
 
 
 class OpsSettingsUpdate(SQLModel):
-    cancellation_threshold_count: Optional[int] = None
-    cancellation_window_days: Optional[int] = None
-    low_rating_threshold: Optional[float] = None
-    low_rating_min_reviews: Optional[int] = None
+    cancellation_threshold_count: Optional[int] = Field(default=None, ge=1, le=100)
+    cancellation_window_days: Optional[int] = Field(default=None, ge=1, le=365)
+    low_rating_threshold: Optional[float] = Field(default=None, ge=1.0, le=5.0)
+    low_rating_min_reviews: Optional[int] = Field(default=None, ge=1, le=100)
+
+
+class OpsDisputedReviewSnippet(SQLModel):
+    review_id: str
+    rating: int
+    comment: str
+    tags: List[str] = []
+    moderation_status: str
+    customer_name: str
+    property_title: str
 
 
 class OpsReviewCaseRead(SQLModel):
@@ -43,6 +56,7 @@ class OpsReviewCaseRead(SQLModel):
     created_at: datetime
     resolved_at: Optional[datetime] = None
     agent: Optional[UserSummary] = None
+    disputed_review: Optional[OpsDisputedReviewSnippet] = None
 
 
 class OpsResolveCaseRequest(SQLModel):
@@ -95,15 +109,15 @@ def update_ops_settings(
     session: Session = Depends(get_session),
 ):
     cfg = _get_settings(session)
-    if payload.cancellation_threshold_count is not None and payload.cancellation_threshold_count >= 1:
+    if payload.cancellation_threshold_count is not None:
         cfg.cancellation_threshold_count = payload.cancellation_threshold_count
-    if payload.cancellation_window_days is not None and payload.cancellation_window_days >= 1:
+    if payload.cancellation_window_days is not None:
         cfg.cancellation_window_days = payload.cancellation_window_days
-    if payload.low_rating_threshold is not None and 1.0 <= payload.low_rating_threshold <= 5.0:
+    if payload.low_rating_threshold is not None:
         cfg.low_rating_threshold = payload.low_rating_threshold
-    if payload.low_rating_min_reviews is not None and payload.low_rating_min_reviews >= 1:
+    if payload.low_rating_min_reviews is not None:
         cfg.low_rating_min_reviews = payload.low_rating_min_reviews
-    cfg.updated_at = datetime.utcnow()
+    cfg.updated_at = utc_now()
     session.add(cfg)
     session.commit()
     session.refresh(cfg)
@@ -114,6 +128,8 @@ def update_ops_settings(
 def list_ops_cases(
     status: Optional[str] = None,
     trigger_type: Optional[str] = None,
+    limit: int = Query(default=100, ge=1, le=300),
+    offset: int = Query(default=0, ge=0),
     _: User = Depends(require_permission("ops.review")),
     session: Session = Depends(get_session),
 ):
@@ -122,26 +138,73 @@ def list_ops_cases(
         stmt = stmt.where(OpsReviewCase.status == status)
     if trigger_type:
         stmt = stmt.where(OpsReviewCase.trigger_type == trigger_type)
-    stmt = stmt.order_by(OpsReviewCase.created_at.desc())
+    stmt = stmt.order_by(OpsReviewCase.created_at.desc()).offset(offset).limit(limit)
     rows = session.exec(stmt).all()
-    users = load_users_map(session, [r.agent_id for r in rows])
-    return [
-        OpsReviewCaseRead(
-            id=r.id,
-            agent_id=r.agent_id,
-            trigger_type=r.trigger_type,
-            status=r.status,
-            summary=r.summary,
-            related_entity_id=r.related_entity_id,
-            outcome=r.outcome,
-            resolution_notes=r.resolution_notes,
-            reviewed_by_id=r.reviewed_by_id,
-            created_at=r.created_at,
-            resolved_at=r.resolved_at,
-            agent=to_user_summary(users.get(r.agent_id)),
-        )
+
+    dispute_ids = [
+        r.related_entity_id
         for r in rows
+        if r.trigger_type == "review_dispute" and r.related_entity_id
     ]
+    disputes_map: Dict[str, ReviewDispute] = (
+        {
+            d.id: d
+            for d in session.exec(
+                select(ReviewDispute).where(ReviewDispute.id.in_(dispute_ids))
+            ).all()
+        }
+        if dispute_ids
+        else {}
+    )
+    review_ids = [d.review_id for d in disputes_map.values()]
+    reviews_map: Dict[str, Review] = (
+        {
+            rev.id: rev
+            for rev in session.exec(select(Review).where(Review.id.in_(review_ids))).all()
+        }
+        if review_ids
+        else {}
+    )
+    user_ids = [r.agent_id for r in rows] + [rev.customer_id for rev in reviews_map.values()]
+    users = load_users_map(session, user_ids)
+    props = load_properties_map(session, [rev.property_id for rev in reviews_map.values()])
+
+    result: List[OpsReviewCaseRead] = []
+    for r in rows:
+        snippet: Optional[OpsDisputedReviewSnippet] = None
+        if r.trigger_type == "review_dispute" and r.related_entity_id in disputes_map:
+            disp = disputes_map[r.related_entity_id]
+            rev = reviews_map.get(disp.review_id)
+            if rev:
+                cust = users.get(rev.customer_id)
+                prop = props.get(rev.property_id)
+                snippet = OpsDisputedReviewSnippet(
+                    review_id=rev.id,
+                    rating=rev.rating,
+                    comment=rev.comment,
+                    tags=rev.tags or [],
+                    moderation_status=rev.moderation_status,
+                    customer_name=cust.name if cust else "Verified Customer",
+                    property_title=prop.title if prop else rev.property_id,
+                )
+        result.append(
+            OpsReviewCaseRead(
+                id=r.id,
+                agent_id=r.agent_id,
+                trigger_type=r.trigger_type,
+                status=r.status,
+                summary=r.summary,
+                related_entity_id=r.related_entity_id,
+                outcome=r.outcome,
+                resolution_notes=r.resolution_notes,
+                reviewed_by_id=r.reviewed_by_id,
+                created_at=r.created_at,
+                resolved_at=r.resolved_at,
+                agent=to_user_summary(users.get(r.agent_id)),
+                disputed_review=snippet,
+            )
+        )
+    return result
 
 
 @router.post("/cases/{case_id}/resolve", response_model=OpsReviewCaseRead)
@@ -154,13 +217,45 @@ def resolve_ops_case(
     case = session.get(OpsReviewCase, case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Ops review case not found")
+    if case.status == "resolved":
+        raise HTTPException(status_code=400, detail="Ops review case has already been resolved")
 
     agent = session.get(User, case.agent_id)
+    if case.trigger_type == "review_dispute" and payload.outcome in {"keep_review", "remove_review"}:
+        if not case.related_entity_id:
+            raise HTTPException(status_code=400, detail="Dispute reference missing on Ops case")
+        dispute = session.get(ReviewDispute, case.related_entity_id)
+        if not dispute:
+            raise HTTPException(status_code=404, detail="Linked review dispute not found")
+        resolve_dispute_record(
+            session,
+            admin=admin,
+            dispute=dispute,
+            decision="keep" if payload.outcome == "keep_review" else "remove",
+            notes=payload.notes,
+        )
+        session.commit()
+        session.refresh(case)
+        return OpsReviewCaseRead(
+            id=case.id,
+            agent_id=case.agent_id,
+            trigger_type=case.trigger_type,
+            status=case.status,
+            summary=case.summary,
+            related_entity_id=case.related_entity_id,
+            outcome=case.outcome,
+            resolution_notes=case.resolution_notes,
+            reviewed_by_id=case.reviewed_by_id,
+            created_at=case.created_at,
+            resolved_at=case.resolved_at,
+            agent=to_user_summary(agent),
+        )
+
     case.status = "resolved"
     case.outcome = payload.outcome
     case.resolution_notes = payload.notes.strip()
     case.reviewed_by_id = admin.id
-    case.resolved_at = datetime.utcnow()
+    case.resolved_at = utc_now()
 
     if agent:
         if payload.outcome == "warning":
@@ -189,6 +284,7 @@ def resolve_ops_case(
             )
         elif payload.outcome == "suspend":
             agent.is_suspended = True
+            revoke_user_sessions(session, agent.id)
             notify_user(
                 session,
                 user=agent,

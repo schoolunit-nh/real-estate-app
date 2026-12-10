@@ -572,7 +572,7 @@ export function StudioPropertyEditorPage() {
             Move freely between steps. Save privately as a draft anytime or submit for Admin review.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="hidden flex-wrap gap-2 sm:flex">
           <button
             type="submit"
             disabled={saving}

@@ -8,6 +8,7 @@ export function useInquirySocket(
 ) {
   const [messages, setMessages] = useState<InquiryMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const onMessageRef = useRef(onMessage);
@@ -17,11 +18,16 @@ export function useInquirySocket(
   }, [onMessage]);
 
   useEffect(() => {
+    setMessages([]);
+    setError("");
     if (!threadId) {
       return;
     }
 
     let active = true;
+    let reconnectTimer: number | null = null;
+    let attempt = 0;
+
     setLoading(true);
     inquiriesApi
       .listMessages(threadId)
@@ -33,32 +39,71 @@ export function useInquirySocket(
           return [...rows, ...extra];
         });
       })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Could not load messages");
+        }
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
 
-    const ws = new WebSocket(inquiriesApi.socketUrl(threadId));
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      if (active) setConnected(true);
-    };
-    ws.onclose = () => {
-      if (active) setConnected(false);
-    };
-    ws.onmessage = (evt) => {
+    async function connectSocket() {
+      if (!active || !threadId) return;
+      let ticket: string | undefined;
       try {
-        const msg = JSON.parse(evt.data) as InquiryMessage;
-        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-        onMessageRef.current?.(msg);
+        const res = await inquiriesApi.getWsTicket(threadId);
+        ticket = res.ticket;
       } catch {
-        /* ignore malformed frame */
+        ticket = undefined;
       }
-    };
+      if (!active || !threadId) return;
+
+      const ws = new WebSocket(inquiriesApi.socketUrl(threadId, ticket));
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (!active) return;
+        attempt = 0;
+        setConnected(true);
+      };
+      ws.onclose = (evt) => {
+        if (!active) return;
+        setConnected(false);
+        wsRef.current = null;
+        if (evt.code === 4401 || evt.code === 4403 || evt.code === 4404) {
+          return;
+        }
+        const delay = Math.min(15000, 1000 * 2 ** Math.min(attempt, 4));
+        attempt += 1;
+        reconnectTimer = window.setTimeout(() => {
+          void connectSocket();
+        }, delay);
+      };
+      ws.onmessage = (evt) => {
+        if (!active) return;
+        try {
+          const parsed = JSON.parse(evt.data) as InquiryMessage & { error?: string };
+          if (parsed.error) {
+            setError(parsed.error);
+            return;
+          }
+          if (!parsed.id || parsed.thread_id !== threadId) return;
+          setMessages((prev) => (prev.some((m) => m.id === parsed.id) ? prev : [...prev, parsed]));
+          onMessageRef.current?.(parsed);
+          inquiriesApi.markRead(threadId).catch(() => {});
+        } catch {
+          /* ignore malformed frame */
+        }
+      };
+    }
+
+    void connectSocket();
 
     return () => {
       active = false;
-      ws.close();
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      wsRef.current?.close();
       wsRef.current = null;
       setConnected(false);
     };
@@ -67,11 +112,12 @@ export function useInquirySocket(
   const sendMessage = useCallback(
     async (content: string) => {
       if (!threadId || !content.trim()) return;
+      const trimmed = content.trim();
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ content: content.trim() }));
+        wsRef.current.send(JSON.stringify({ content: trimmed }));
         return;
       }
-      const created = await inquiriesApi.sendMessage(threadId, content.trim());
+      const created = await inquiriesApi.sendMessage(threadId, trimmed);
       setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
       onMessageRef.current?.(created);
     },
@@ -81,6 +127,7 @@ export function useInquirySocket(
   return {
     messages: threadId ? messages : [],
     loading,
+    error,
     connected: threadId ? connected : false,
     sendMessage,
   };

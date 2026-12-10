@@ -9,6 +9,9 @@ const STYLES: Record<string, string> = {
   reserved: "border-indigo-300 bg-indigo-50 text-indigo-800",
   sold: "border-ink bg-ink text-white",
   rented: "border-ink bg-ink text-white",
+  suspended: "border-rose-300 bg-rose-50 text-rose-800",
+  pending_manual_review: "border-amber-300 bg-amber-50 text-amber-800",
+  verified: "border-emerald-300 bg-emerald-50 text-emerald-800",
   submitted: "border-zinc-300 bg-zinc-100 text-zinc-800",
   accepted: "border-indigo-300 bg-indigo-50 text-indigo-800",
   payment_pending_verification: "border-amber-300 bg-amber-50 text-amber-800",
@@ -17,6 +20,13 @@ const STYLES: Record<string, string> = {
   cancelled: "border-zinc-200 bg-zinc-100 text-zinc-500",
   requested: "border-amber-300 bg-amber-50 text-amber-800",
   confirmed: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  no_show: "border-red-300 bg-red-50 text-red-700",
+  rebooked: "border-indigo-300 bg-indigo-50 text-indigo-800",
+  open: "border-amber-300 bg-amber-50 text-amber-800",
+  resolved: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  pending_moderation: "border-amber-300 bg-amber-50 text-amber-800",
+  held: "border-orange-300 bg-orange-50 text-orange-800",
+  removed: "border-red-300 bg-red-50 text-red-700",
 };
 
 const LABELS: Record<string, string> = {
@@ -28,6 +38,9 @@ const LABELS: Record<string, string> = {
   reserved: "Reserved",
   sold: "Sold",
   rented: "Rented",
+  suspended: "Suspended",
+  pending_manual_review: "Manual Review (3 Days)",
+  verified: "Verified",
   submitted: "Submitted",
   accepted: "Accepted",
   payment_pending_verification: "Payment Pending Admin",
@@ -36,6 +49,13 @@ const LABELS: Record<string, string> = {
   cancelled: "Cancelled",
   requested: "Requested",
   confirmed: "Confirmed",
+  no_show: "No-Show",
+  rebooked: "Priority Rebooked",
+  open: "Open",
+  resolved: "Resolved",
+  pending_moderation: "Pending Moderation",
+  held: "Held",
+  removed: "Removed",
 };
 
 export function StatusPill({ status, className }: { status: string; className?: string }) {

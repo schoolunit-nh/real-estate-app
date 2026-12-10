@@ -25,4 +25,8 @@ export const notificationsApi = {
       method: "POST",
       body: JSON.stringify({ token, device_label }),
     }),
+  unregisterPushToken: (token: string) =>
+    apiRequest<void>(`/api/notifications/push-tokens${buildQuery({ token })}`, {
+      method: "DELETE",
+    }),
 };

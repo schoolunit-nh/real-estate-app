@@ -12,7 +12,7 @@ from ..models.property import Property
 from .nigeria_dataset import ALL_NIGERIA_STATES
 from .nigeria_locations import find_nearest_area, haversine_km
 
-_USER_AGENT = "JajaRentRealEstate/2.0 (support@jajarent.ng)"
+_USER_AGENT = "JajaRentRealEstate/2.0 (support@jajarent.com)"
 _STREET_QUERY_KEYWORDS = {
     "street",
     "st",

@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Calendar, HandCoins, Info, MessageSquare, Star } from "lucide-react";
-import { FeeBreakdownCard, NairaPrice } from "../../components/ui";
-import { cn, formatNaira } from "../../lib/format";
+import { Calendar, HandCoins, MessageSquare, Star } from "lucide-react";
+import { NairaPrice, PriceBreakdownTag } from "../../components/ui";
 import type { PropertyDetail } from "../../types";
 
 interface PartnerContactCardProps {
@@ -23,46 +21,9 @@ export function PartnerContactCard({
   agentRating = null,
   agentReviewCount = 0,
 }: PartnerContactCardProps) {
-  const [breakdownOpen, setBreakdownOpen] = useState(false);
-  const [openAbove, setOpenAbove] = useState(false);
-  const popoverContainerRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (!breakdownOpen) return;
-    function handleOutside(e: MouseEvent) {
-      if (popoverContainerRef.current && !popoverContainerRef.current.contains(e.target as Node)) {
-        setBreakdownOpen(false);
-      }
-    }
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setBreakdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    window.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      window.removeEventListener("keydown", handleKey);
-    };
-  }, [breakdownOpen]);
-
-  function handleToggleBreakdown() {
-    if (!breakdownOpen) {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (rect) {
-        const spaceBelow = window.innerHeight - rect.bottom;
-        setOpenAbove(spaceBelow < 260 && rect.top >= 260);
-      }
-    }
-    setBreakdownOpen((prev) => !prev);
-  }
-
   return (
     <div className="surface-elevated rounded-3xl bg-white p-6">
-      {/* Pricing Header: Base price on top, Total initial move-in with breakdown popup directly below */}
-      <div ref={popoverContainerRef} className="relative border-b border-line pb-4">
+      <div className="border-b border-line pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <NairaPrice
             amount={property.price_ngn}
@@ -85,55 +46,18 @@ export function PartnerContactCard({
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-          <span className="shrink-0 text-ink-muted">Total initial move-in</span>
-          <div className="flex items-center gap-1.5">
-            <span className="whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-ink">
-              {formatNaira(property.total_initial_ngn)}
-            </span>
-            <button
-              ref={triggerRef}
-              type="button"
-              onClick={handleToggleBreakdown}
-              aria-expanded={breakdownOpen}
-              aria-haspopup="dialog"
-              aria-label="View Nigerian fee breakdown"
-              title="View Nigerian fee breakdown"
-              className={cn(
-                "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors",
-                breakdownOpen
-                  ? "border-ink bg-ink text-white"
-                  : "border-line bg-stone/70 text-ink-muted hover:border-ink/40 hover:bg-stone hover:text-ink",
-              )}
-            >
-              <Info size={13} />
-            </button>
-          </div>
+        <div className="mt-3">
+          <PriceBreakdownTag
+            priceNgn={property.price_ngn}
+            totalInitialNgn={property.total_initial_ngn}
+            agencyFeeNgn={property.agency_fee_ngn}
+            legalFeeNgn={property.legal_fee_ngn}
+            cautionFeeNgn={property.caution_fee_ngn}
+            serviceChargeNgn={property.service_charge_ngn}
+          />
         </div>
-
-        {breakdownOpen && (
-          <div
-            role="dialog"
-            aria-label="Nigerian Fee Breakdown"
-            className={cn(
-              "absolute right-0 z-50 w-[min(22rem,calc(100vw-3rem))]",
-              openAbove ? "bottom-full mb-2" : "top-full mt-2",
-            )}
-          >
-            <FeeBreakdownCard
-              baseAmount={property.price_ngn}
-              agencyFee={property.agency_fee_ngn}
-              legalFee={property.legal_fee_ngn}
-              cautionFee={property.caution_fee_ngn}
-              serviceCharge={property.service_charge_ngn}
-              variant="popover"
-              onClose={() => setBreakdownOpen(false)}
-            />
-          </div>
-        )}
       </div>
 
-      {/* Primary Actions right below price */}
       <div className="mt-5 space-y-2.5">
         <button
           type="button"
@@ -158,26 +82,17 @@ export function PartnerContactCard({
           onClick={onStartChat}
           className="btn-tertiary w-full px-4 py-2.5 text-xs"
         >
-          <MessageSquare size={14} /> Message Agent / Landlord
+          <MessageSquare size={14} /> Message Agent
         </button>
-      </div>
 
-      {/* Compact Agent Footer */}
-      {/* <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <p className="truncate text-xs font-semibold text-ink">
-              {partner?.agency_name || partner?.name || "JajaRent Partner"}
-            </p>
-            {partner?.is_verified_partner && (
-              <BadgeCheck size={14} className="shrink-0 text-emerald-600" />
-            )}
-          </div>
-          <p className="truncate text-[11px] text-ink-muted">
-            {partner?.name} · <span className="capitalize">{partner?.role}</span>
+        {!canTransact && (
+          <p className="rounded-xl border border-line bg-stone/60 px-3 py-2 text-center text-[11px] text-ink-muted">
+            {property.status === "reserved"
+              ? "Currently reserved pending verification."
+              : "This property is closed and no longer accepting offers."}
           </p>
-        </div>
-      </div> */}
+        )}
+      </div>
     </div>
   );
 }

@@ -17,13 +17,18 @@ class ChatConnectionManager:
         self._connections[channel_id].append(websocket)
 
     def disconnect(self, channel_id: str, websocket: WebSocket) -> None:
-        if websocket in self._connections[channel_id]:
-            self._connections[channel_id].remove(websocket)
+        conns = self._connections.get(channel_id)
+        if not conns:
+            return
+        if websocket in conns:
+            conns.remove(websocket)
+        if not conns:
+            self._connections.pop(channel_id, None)
 
     async def broadcast(self, channel_id: str, payload: str | Dict[str, Any]) -> None:
         text = payload if isinstance(payload, str) else json.dumps(payload)
         stale: List[WebSocket] = []
-        for connection in self._connections[channel_id]:
+        for connection in list(self._connections.get(channel_id, ())):
             try:
                 await connection.send_text(text)
             except Exception:
