@@ -52,7 +52,7 @@ def upgrade() -> None:
     _add_col_if_missing(bind, "property", sa.Column("landlord_mandate_url", sa.String(), nullable=True))
     _add_col_if_missing(bind, "property", sa.Column("landlord_link_requested_by_id", sa.String(), nullable=True))
     _add_col_if_missing(bind, "property", sa.Column("landlord_link_decided_at", sa.DateTime(), nullable=True))
-    _add_col_if_missing(bind, "property", sa.Column("has_pending_edit", sa.Boolean(), nullable=False, server_default=sa.text("0")))
+    _add_col_if_missing(bind, "property", sa.Column("has_pending_edit", sa.Boolean(), nullable=False, server_default=sa.false()))
     _add_col_if_missing(bind, "property", sa.Column("pending_edit_json", sa.JSON(), nullable=True))
     _add_col_if_missing(bind, "property", sa.Column("draft_expires_at", sa.DateTime(), nullable=True))
 
@@ -72,7 +72,7 @@ def upgrade() -> None:
     _add_col_if_missing(bind, "offer", sa.Column("counter_by_id", sa.String(), nullable=True))
     _add_col_if_missing(bind, "offer", sa.Column("counter_message", sa.String(), nullable=False, server_default=""))
     _add_col_if_missing(bind, "offer", sa.Column("counter_at", sa.DateTime(), nullable=True))
-    _add_col_if_missing(bind, "offer", sa.Column("partner_confirmed_receipt", sa.Boolean(), nullable=False, server_default=sa.text("0")))
+    _add_col_if_missing(bind, "offer", sa.Column("partner_confirmed_receipt", sa.Boolean(), nullable=False, server_default=sa.false()))
     _add_col_if_missing(bind, "offer", sa.Column("partner_confirmed_receipt_at", sa.DateTime(), nullable=True))
     _add_col_if_missing(bind, "offer", sa.Column("proof_revision_note", sa.String(), nullable=False, server_default=""))
 
@@ -87,14 +87,14 @@ def upgrade() -> None:
     _add_col_if_missing(bind, "inspection", sa.Column("host_confirmed_at", sa.DateTime(), nullable=True))
 
     # User columns
-    _add_col_if_missing(bind, "user", sa.Column("notify_email", sa.Boolean(), nullable=False, server_default=sa.text("1")))
-    _add_col_if_missing(bind, "user", sa.Column("notify_push", sa.Boolean(), nullable=False, server_default=sa.text("1")))
-    _add_col_if_missing(bind, "user", sa.Column("notify_deals", sa.Boolean(), nullable=False, server_default=sa.text("1")))
-    _add_col_if_missing(bind, "user", sa.Column("notify_inspections", sa.Boolean(), nullable=False, server_default=sa.text("1")))
-    _add_col_if_missing(bind, "user", sa.Column("notify_marketing", sa.Boolean(), nullable=False, server_default=sa.text("0")))
+    _add_col_if_missing(bind, "user", sa.Column("notify_email", sa.Boolean(), nullable=False, server_default=sa.true()))
+    _add_col_if_missing(bind, "user", sa.Column("notify_push", sa.Boolean(), nullable=False, server_default=sa.true()))
+    _add_col_if_missing(bind, "user", sa.Column("notify_deals", sa.Boolean(), nullable=False, server_default=sa.true()))
+    _add_col_if_missing(bind, "user", sa.Column("notify_inspections", sa.Boolean(), nullable=False, server_default=sa.true()))
+    _add_col_if_missing(bind, "user", sa.Column("notify_marketing", sa.Boolean(), nullable=False, server_default=sa.false()))
 
     # KYC columns
-    _add_col_if_missing(bind, "advertiserkycsubmission", sa.Column("nin_verified_by_provider", sa.Boolean(), nullable=False, server_default=sa.text("0")))
+    _add_col_if_missing(bind, "advertiserkycsubmission", sa.Column("nin_verified_by_provider", sa.Boolean(), nullable=False, server_default=sa.false()))
 
 
 def downgrade() -> None:
