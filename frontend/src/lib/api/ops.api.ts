@@ -6,6 +6,9 @@ export interface OpsSettings {
   cancellation_window_days: number;
   low_rating_threshold: number;
   low_rating_min_reviews: number;
+  booking_response_window_hours: number;
+  booking_payment_window_hours: number;
+  booking_platform_fee_ngn: number;
   updated_at: string;
 }
 
@@ -29,6 +32,7 @@ export interface OpsReviewCase {
   outcome?: string | null;
   resolution_notes: string;
   reviewed_by_id?: string | null;
+  reviewed_by_name?: string | null;
   created_at: string;
   resolved_at?: string | null;
   agent?: UserSummary | null;
@@ -52,6 +56,7 @@ export interface AgentOpsRecord {
   cancellations_total: number;
   cancellation_logs: AgentCancellationLog[];
   open_cases_count: number;
+  prior_cases?: OpsReviewCase[];
 }
 
 export interface OpsQueueCounts {
@@ -61,6 +66,9 @@ export interface OpsQueueCounts {
   reviews_held: number;
   reviews_published: number;
   reviews_removed: number;
+  payments_flagged_reconciliation: number;
+  payments_resolved_reconciliation?: number;
+  payments_all_reconciliation?: number;
 }
 
 export const opsApi = {
@@ -72,7 +80,7 @@ export const opsApi = {
       body: JSON.stringify(payload),
     }),
   listCases: (
-    params: { status?: string; trigger_type?: string; limit?: number; offset?: number } = {},
+    params: { status?: string; trigger_type?: string; q?: string; limit?: number; offset?: number } = {},
   ) =>
     apiRequest<OpsReviewCase[]>(`/api/ops/cases${buildQuery(params)}`),
   resolveCase: (

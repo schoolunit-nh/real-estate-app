@@ -1,4 +1,6 @@
+import { ExternalLink, Printer } from "lucide-react";
 import { Drawer, FeeBreakdownCard } from "../../components/ui";
+import { resolveMediaUrl } from "../../lib/api";
 import { formatDateTime } from "../../lib/format";
 import type { Transaction } from "../../types";
 
@@ -80,6 +82,39 @@ export function TransactionDetailDrawer({
             {transaction.notes && (
               <p className="mt-2 border-t border-line pt-2 text-ink">{transaction.notes}</p>
             )}
+          </div>
+
+          {transaction.proof_url && (
+            <div className="space-y-2 rounded-2xl border border-line p-4">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-ink">Attached Payment Proof</span>
+                <a
+                  href={resolveMediaUrl(transaction.proof_url) ?? transaction.proof_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-brand underline"
+                >
+                  Open Proof <ExternalLink size={12} />
+                </a>
+              </div>
+              {!/\.pdf($|\?)/i.test(transaction.proof_url) && (
+                <img
+                  src={resolveMediaUrl(transaction.proof_url) ?? transaction.proof_url}
+                  alt="Payment receipt proof"
+                  className="max-h-48 w-full rounded-xl border border-line bg-stone/40 object-contain"
+                />
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1 print:hidden">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="btn-tertiary px-4 py-2 text-xs"
+            >
+              <Printer size={14} /> Print / Save Receipt
+            </button>
           </div>
         </div>
       )}

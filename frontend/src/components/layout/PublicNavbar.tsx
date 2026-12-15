@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, LayoutDashboard, LogIn, MessageSquare, Search, X } from "lucide-react";
+import { LayoutDashboard, MessageSquare, Search, X } from "lucide-react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { JajaRentBrand } from "../ui";
 import { UnifiedWhereInput } from "../../features/marketplace/UnifiedWhereInput";
@@ -84,13 +84,13 @@ export function PublicNavbar() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-line/90 bg-white/95 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-8">
         <Link to="/" className="flex shrink-0 items-center">
           <JajaRentBrand size={36} />
         </Link>
 
-        {/* Center: Airbnb-style compact Search Pill on inner property pages, or category links on Home/Auth */}
+        {/* Center: Compact Search Pill on property pages, clean flat nav on Home/About/Auth */}
         {onPropertiesSection ? (
           <div ref={popoverRef} className="relative hidden md:block">
             <button
@@ -114,7 +114,7 @@ export function PublicNavbar() {
             {quickSearchOpen && (
               <form
                 onSubmit={submitQuickSearch}
-                className="absolute left-1/2 z-50 mt-3 w-[440px] -translate-x-1/2 space-y-3 rounded-3xl border border-line bg-white p-4 shadow-2xl"
+                className="absolute left-1/2 z-50 mt-3 w-[min(440px,calc(100vw-2rem))] -translate-x-1/2 space-y-3 rounded-3xl border border-line bg-white p-4 shadow-2xl"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-ink">Quick Search</span>
@@ -181,97 +181,62 @@ export function PublicNavbar() {
             )}
           </div>
         ) : (
-          <>
-            <div className="hidden items-center gap-3 lg:flex">
-              <nav
-                aria-label="Property categories"
-                className="flex items-center gap-0.5 rounded-full border border-line/80 bg-stone/70 p-1"
-              >
-                {NAV_ITEMS.map((item) => {
-                  const isSelected = activeListingType === item.key;
-                  return (
-                    <Link
-                      key={item.key}
-                      to={item.to}
-                      className={cn(
-                        "rounded-full px-3 py-1 text-sm transition-colors",
-                        isSelected
-                          ? "bg-white font-semibold text-ink shadow-xs"
-                          : "text-ink-muted hover:bg-white/70 hover:text-ink",
-                      )}
-                    >
-                      {item.label}
-                    </Link>
-                  );
-                })}
-              </nav>
-              <Link
-                to="/about"
-                className={cn(
-                  "rounded-full px-2.5 py-1.5 text-sm font-medium transition-colors",
-                  location.pathname === "/about"
-                    ? "font-semibold text-ink underline decoration-brand decoration-2 underline-offset-8"
-                    : "text-ink-muted hover:text-ink",
-                )}
-              >
-                About
-              </Link>
-            </div>
-            <Link
-              to="/about"
-              className={cn(
-                "hidden rounded-full px-3 py-1.5 text-sm font-medium transition-colors sm:inline-flex lg:hidden",
-                location.pathname === "/about"
-                  ? "font-semibold text-ink underline decoration-brand decoration-2 underline-offset-8"
-                  : "text-ink-muted hover:text-ink",
-              )}
-            >
-              About
-            </Link>
-          </>
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-1 lg:flex"
+          >
+            {NAV_ITEMS.map((item) => {
+              const isSelected = activeListingType === item.key;
+              return (
+                <Link
+                  key={item.key}
+                  to={item.to}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-sm transition-colors",
+                    isSelected
+                      ? "bg-brand-soft font-semibold text-brand"
+                      : "text-ink-muted hover:bg-stone/80 hover:text-ink",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
         )}
 
-        <div className="flex shrink-0 items-center gap-2">
-          {/* {!user && (
-            <Link
-              to="/register"
-              className="hidden rounded-full px-3 py-2 text-xs font-medium text-ink-muted hover:bg-stone hover:text-ink md:inline-flex"
-            >
-              List your property
-            </Link>
-          )} */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {user ? (
             <>
-              <NotificationBell />
               <Link
                 to="/messages"
-                className="hidden items-center gap-1.5 rounded-full border border-line px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone sm:inline-flex"
+                className="hidden h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-ink-muted transition-colors hover:bg-stone hover:text-ink sm:inline-flex"
               >
                 <MessageSquare size={14} /> Messages
               </Link>
+              <NotificationBell variant="ghost" />
               <Link
                 to={homeRoute}
                 aria-label="Dashboard"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3 text-xs font-medium text-white transition-colors hover:bg-brand-hover sm:px-4"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover sm:h-9 sm:px-4"
               >
-                <span className="hidden sm:inline">Dashboard</span>
                 <LayoutDashboard size={14} className="sm:hidden" />
-                <ArrowUpRight size={14} className="hidden sm:block" />
+                <span className="hidden sm:inline">Dashboard</span>
               </Link>
             </>
           ) : !isAuthPage ? (
             <>
               <Link
                 to="/login"
-                className="inline-flex items-center gap-1.5 rounded-full border border-line px-4 py-2 text-xs font-medium text-ink hover:bg-stone"
+                className="inline-flex h-10 items-center rounded-full px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-stone sm:h-9"
               >
-                <LogIn size={13} /> Sign In
+                Sign in
               </Link>
               <Link
                 to="/register"
-                className="hidden items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-brand-hover sm:inline-flex"
+                className="hidden h-10 items-center rounded-full bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-hover sm:inline-flex sm:h-9"
               >
-                Get Started
+                Get started
               </Link>
             </>
           ) : null}
@@ -280,26 +245,24 @@ export function PublicNavbar() {
 
       {/* Mobile horizontal category strip on non-listings pages */}
       {!onPropertiesSection && (
-        <div className="no-scrollbar flex items-center overflow-x-auto border-t border-line/70 px-4 py-2 lg:hidden">
-          <div className="mx-auto flex shrink-0 items-center gap-0.5 rounded-full border border-line/80 bg-stone/70 p-0.5">
-            {NAV_ITEMS.map((item) => {
-              const isSelected = activeListingType === item.key;
-              return (
-                <Link
-                  key={item.key}
-                  to={item.to}
-                  className={cn(
-                    "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-                    isSelected
-                      ? "bg-white text-ink shadow-xs"
-                      : "text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
+        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-line/70 px-4 py-1.5 lg:hidden">
+          {NAV_ITEMS.map((item) => {
+            const isSelected = activeListingType === item.key;
+            return (
+              <Link
+                key={item.key}
+                to={item.to}
+                className={cn(
+                  "shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                  isSelected
+                    ? "bg-brand-soft font-semibold text-brand"
+                    : "text-ink-muted hover:bg-stone hover:text-ink",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </div>
       )}
     </header>

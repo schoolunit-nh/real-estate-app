@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Clock, LocateFixed, MapPin, Search, X } from "lucide-react";
+import { Clock, LocateFixed, MapPin, X } from "lucide-react";
 import { useCatalog } from "../../hooks/useCatalog";
 import { catalogApi, type PlaceSuggestion } from "../../lib/api";
 import { cn } from "../../lib/format";
@@ -244,11 +244,11 @@ export function UnifiedWhereInput({
     <div ref={containerRef} className={cn("relative", className)}>
       <div
         className={cn(
-          "flex items-center gap-2 rounded-full border border-line bg-white transition-colors focus-within:border-ink",
+          "flex items-center gap-2 rounded-full border border-line bg-white transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20",
           compact ? "h-10 px-3.5" : "h-11 px-4",
         )}
       >
-        <Search size={14} className="shrink-0 text-ink-faint" />
+        <MapPin size={15} className="shrink-0 text-brand" />
         <input
           type="text"
           value={query}

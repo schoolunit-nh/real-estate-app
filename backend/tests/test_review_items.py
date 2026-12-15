@@ -165,6 +165,7 @@ class ReviewItemsTests(unittest.TestCase):
         body = submitted.json()
         self.assertEqual(body["status"], "pending_manual_review")
         self.assertEqual(body["verification_source"], "manual_fallback")
+        self.assertIsNone(body["provider_error"])
         self.assertIn("3 business days", body["notice"])
 
         queue = self.client.get(
@@ -172,7 +173,9 @@ class ReviewItemsTests(unittest.TestCase):
             headers={"Authorization": f"Bearer {admin_token}"},
         )
         self.assertEqual(queue.status_code, 200)
-        self.assertTrue(any(item["id"] == body["id"] for item in queue.json()))
+        matched_queue = next((item for item in queue.json() if item["id"] == body["id"]), None)
+        self.assertIsNotNone(matched_queue)
+        self.assertTrue(matched_queue["provider_error"])
 
         approved = self.client.post(
             f"/api/kyc/{body['id']}/review",

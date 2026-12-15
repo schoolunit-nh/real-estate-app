@@ -6,7 +6,7 @@ from pydantic import field_serializer
 from sqlmodel import Field, Session, SQLModel, select
 
 from ..database import get_session
-from ..models.deal import Inspection, Transaction
+from ..models.deal import Inspection, Offer, Transaction
 from ..models.ops import OpsReviewCase
 from ..models.property import Property
 from ..models.review import Review, ReviewDispute, ReviewPromptState
@@ -14,7 +14,7 @@ from ..models.user import User
 from ..rbac import get_current_user, require_permission
 from ..schemas.auth import UserPublicProfile, UserSummary
 from ..schemas.deal import PropertyTiny
-from ..security import format_utc_iso, new_id, utc_now
+from ..security import format_utc_iso, new_id, to_utc_naive, utc_now
 from ..services.hydrators import (
     load_properties_map,
     load_users_map,
@@ -25,6 +25,8 @@ from ..services.hydrators import (
 from ..services.notifications import notify_user
 from ..services.review_moderation import (
     ALLOWED_REVIEW_TAGS_MAP,
+    CONSTRUCTIVE_REVIEW_TAGS_MAP,
+    POSITIVE_REVIEW_TAGS_MAP,
     auto_check_review,
     evaluate_agent_rating_trend,
     resolve_dispute_record,
@@ -255,6 +257,83 @@ def dismiss_review_prompt(
     return {"dismiss_count": prompt.dismiss_count, "message": message}
 
 
+class ReviewEligibilityRead(SQLModel):
+    eligible: bool
+    reason: str
+    already_reviewed: bool = False
+    can_confirm_viewing_id: Optional[str] = None
+
+
+@router.get("/property/{property_id}/eligibility", response_model=ReviewEligibilityRead)
+def check_review_eligibility(
+    property_id: str,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    prop = session.get(Property, property_id)
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+
+    if user.id in {prop.created_by_id, prop.agent_id, prop.landlord_id}:
+        return ReviewEligibilityRead(eligible=False, reason="You cannot review your own listing.")
+
+    existing = session.exec(
+        select(Review).where(Review.property_id == prop.id, Review.customer_id == user.id)
+    ).all()
+    if any(r.moderation_status in {"pending_moderation", "published"} for r in existing):
+        return ReviewEligibilityRead(
+            eligible=False,
+            already_reviewed=True,
+            reason="You have already submitted a review for this property.",
+        )
+
+    completed_viewing = session.exec(
+        select(Inspection).where(
+            Inspection.property_id == prop.id,
+            Inspection.customer_id == user.id,
+            Inspection.status == "completed",
+        )
+    ).first()
+    closed_deal = session.exec(
+        select(Transaction).where(
+            Transaction.property_id == prop.id,
+            Transaction.buyer_id == user.id,
+        )
+    ).first()
+    completed_offer = session.exec(
+        select(Offer).where(
+            Offer.property_id == prop.id,
+            Offer.customer_id == user.id,
+            Offer.status == "completed",
+        )
+    ).first()
+    if completed_viewing or closed_deal or completed_offer:
+        return ReviewEligibilityRead(eligible=True, reason="Eligible to leave a verified review.")
+
+    now = utc_now()
+    past_viewing = session.exec(
+        select(Inspection)
+        .where(
+            Inspection.property_id == prop.id,
+            Inspection.customer_id == user.id,
+            Inspection.status.in_(["confirmed", "paid"]),
+            Inspection.scheduled_at <= now,
+        )
+        .order_by(Inspection.scheduled_at.desc())
+    ).first()
+    if past_viewing:
+        return ReviewEligibilityRead(
+            eligible=True,
+            can_confirm_viewing_id=past_viewing.id,
+            reason="Your viewing time has passed. Confirm attendance and leave your review.",
+        )
+
+    return ReviewEligibilityRead(
+        eligible=False,
+        reason="Reviews open once you complete a viewing or close a deal on this property.",
+    )
+
+
 @router.post("", response_model=ReviewRead, status_code=201)
 def create_review(
     payload: ReviewCreate,
@@ -270,13 +349,19 @@ def create_review(
         raise HTTPException(status_code=422, detail="Review comment cannot be empty")
 
     canonical_tags: List[str] = []
+    allowed_for_rating = POSITIVE_REVIEW_TAGS_MAP if payload.rating >= 4 else CONSTRUCTIVE_REVIEW_TAGS_MAP
     for raw_tag in payload.tags:
         key = raw_tag.strip().lower()
         if not key:
             continue
         if key not in ALLOWED_REVIEW_TAGS_MAP:
             raise HTTPException(status_code=422, detail=f"Unsupported review tag: {raw_tag}")
-        canonical = ALLOWED_REVIEW_TAGS_MAP[key]
+        if key not in allowed_for_rating:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Tag '{ALLOWED_REVIEW_TAGS_MAP[key]}' does not match a {payload.rating}-star rating.",
+            )
+        canonical = allowed_for_rating[key]
         if canonical not in canonical_tags:
             canonical_tags.append(canonical)
 
@@ -288,6 +373,8 @@ def create_review(
 
     completed_viewing: Optional[Inspection] = None
     closed_deal: Optional[Transaction] = None
+    completed_offer: Optional[Offer] = None
+    now = utc_now()
 
     if prompt and prompt.inspection_id:
         cand = session.get(Inspection, prompt.inspection_id)
@@ -308,6 +395,24 @@ def create_review(
             )
             .order_by(Inspection.scheduled_at.desc())
         ).first()
+    if not completed_viewing:
+        past_confirmed = session.exec(
+            select(Inspection)
+            .where(
+                Inspection.property_id == prop.id,
+                Inspection.customer_id == user.id,
+                Inspection.status.in_(["confirmed", "paid"]),
+                Inspection.scheduled_at <= now,
+            )
+            .order_by(Inspection.scheduled_at.desc())
+        ).first()
+        if past_confirmed and to_utc_naive(past_confirmed.scheduled_at) <= now:
+            past_confirmed.status = "completed"
+            past_confirmed.customer_confirmed_at = now
+            past_confirmed.updated_at = now
+            session.add(past_confirmed)
+            completed_viewing = past_confirmed
+
     if not closed_deal:
         closed_deal = session.exec(
             select(Transaction)
@@ -317,11 +422,21 @@ def create_review(
             )
             .order_by(Transaction.closed_at.desc())
         ).first()
+    if not closed_deal:
+        completed_offer = session.exec(
+            select(Offer)
+            .where(
+                Offer.property_id == prop.id,
+                Offer.customer_id == user.id,
+                Offer.status == "completed",
+            )
+            .order_by(Offer.updated_at.desc())
+        ).first()
 
-    if not completed_viewing and not closed_deal:
+    if not completed_viewing and not closed_deal and not completed_offer:
         raise HTTPException(
             status_code=403,
-            detail="Only verified customers with a completed viewing or closed deal can leave a review. If you attended a viewing that wasn't marked complete, please contact support@jajarent.com.",
+            detail="Only customers with a viewing or closed deal on this property can leave a review.",
         )
 
     agent_id = (

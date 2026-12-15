@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Tag, X } from "lucide-react";
 import { cn, formatNaira } from "../../lib/format";
@@ -28,17 +28,52 @@ export function PriceBreakdownTag({
   className,
 }: PriceBreakdownTagProps) {
   const [open, setOpen] = useState(false);
-  const [openAbove, setOpenAbove] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number }>({
+    top: 0,
+    left: 12,
+    width: 340,
+  });
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const extraFees = Math.max(0, totalInitialNgn - priceNgn);
   const hasExtraFees = extraFees > 0;
 
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current) return;
+    function updatePosition() {
+      if (!triggerRef.current) return;
+      const rect = triggerRef.current.getBoundingClientRect();
+      const width = Math.min(352, Math.max(280, window.innerWidth - 24));
+      const estimatedHeight = 290;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openAbove = spaceBelow < estimatedHeight && rect.top >= estimatedHeight;
+      const top = openAbove
+        ? Math.max(12, rect.top - estimatedHeight - 8)
+        : Math.min(window.innerHeight - estimatedHeight - 12, rect.bottom + 8);
+      const rawLeft = rect.right - width;
+      const left = Math.max(12, Math.min(window.innerWidth - width - 12, rawLeft));
+      setCoords({ top, left, width });
+    }
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     function handleOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     }
@@ -56,11 +91,6 @@ export function PriceBreakdownTag({
   function toggle(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    if (!open && triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      setOpenAbove(spaceBelow < 290 && rect.top >= 290);
-    }
     setOpen((prev) => !prev);
   }
 
@@ -102,37 +132,38 @@ export function PriceBreakdownTag({
         </span>
       </button>
 
-      {/* Desktop Floating Popover */}
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Fee breakdown"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          className={cn(
-            "hidden md:block absolute right-0 z-50 w-[min(22rem,calc(100vw-3rem))]",
-            openAbove ? "bottom-full mb-2" : "top-full mt-2",
-          )}
-        >
-          <FeeBreakdownCard
-            baseAmount={priceNgn}
-            agencyFee={agencyFeeNgn}
-            legalFee={legalFeeNgn}
-            cautionFee={cautionFeeNgn}
-            serviceCharge={serviceChargeNgn}
-            variant="popover"
-            onClose={() => setOpen(false)}
-          />
-        </div>
-      )}
+      {/* Desktop Portaled Floating Popover (never clipped by card overflow or viewport edge) */}
+      {open &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label="Fee breakdown"
+            style={{ top: coords.top, left: coords.left, width: coords.width }}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            className="hidden md:block fixed z-[90]"
+          >
+            <FeeBreakdownCard
+              baseAmount={priceNgn}
+              agencyFee={agencyFeeNgn}
+              legalFee={legalFeeNgn}
+              cautionFee={cautionFeeNgn}
+              serviceCharge={serviceChargeNgn}
+              variant="popover"
+              onClose={() => setOpen(false)}
+            />
+          </div>,
+          document.body,
+        )}
 
       {/* Mobile Bottom Sheet Portal */}
       {open &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-end bg-black/45 backdrop-blur-xs md:hidden"
+            className="fixed inset-0 z-[90] flex items-end bg-black/45 backdrop-blur-xs md:hidden"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -158,7 +189,7 @@ export function PriceBreakdownTag({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close breakdown"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink-muted hover:text-ink"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-line text-ink-muted hover:text-ink"
                 >
                   <X size={15} />
                 </button>
@@ -177,4 +208,3 @@ export function PriceBreakdownTag({
     </div>
   );
 }
-

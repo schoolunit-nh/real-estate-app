@@ -1,24 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Space Grotesk", sans-serif;
-  --font-sans: "Inter", sans-serif;
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-sans: "DM Sans", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 
   --color-canvas: #ffffff;
-  --color-stone: #f6f6f3;
+  --color-stone: #f7f7f5;
   --color-dashboard: #f2f3f1;
-  --color-ink: #0f1c18;
-  --color-ink-muted: #52525b;
-  --color-ink-faint: #71717a;
-  --color-line: #e4e4df;
-  --color-line-strong: #cfcfc8;
+  --color-ink: #111816;
+  --color-ink-muted: #4b5552;
+  --color-ink-faint: #5c6460;
+  --color-line: #e6e6e1;
+  --color-line-strong: #c8c8c1;
 
   --color-brand: #023a2f;
   --color-brand-hover: #034d3e;
   --color-brand-soft: #e7f2ef;
   --color-brand-orange: #fe9a4e;
-  --color-brand-orange-deep: #d97226;
+  --color-brand-orange-deep: #b8520d;
 
   --color-accent: #023a2f;
 
@@ -31,18 +31,20 @@
   --color-chart-track: #eef0ed;
 
   /* Paystack-style "test mode" (unverified advertisers) */
-  --color-test-mode: #c2570c;
+  --color-test-mode: #b8520d;
   --color-test-mode-line: #f7931e;
   --color-test-mode-soft: #fff5e8;
   --color-test-mode-ink: #7a3a06;
-  --color-verified: #059669;
-  --color-amber: #d97706;
-  --color-danger: #dc2626;
+  --color-verified: #047857;
+  --color-amber: #b45309;
+  --color-danger: #c81e1e;
 
-  --shadow-card: 0 2px 8px -2px rgba(10, 10, 10, 0.05), 0 1px 2px rgba(10, 10, 10, 0.03);
-  --shadow-card-hover: 0 16px 34px -14px rgba(10, 10, 10, 0.16), 0 4px 12px -4px rgba(10, 10, 10, 0.06);
-  --shadow-elevated: 0 18px 42px -16px rgba(10, 10, 10, 0.15), 0 4px 12px -4px rgba(10, 10, 10, 0.06);
-  --shadow-floating: 0 24px 56px -18px rgba(10, 10, 10, 0.22);
+  --ease-slick: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shadow-card: 0 1px 3px rgba(17, 24, 22, 0.06), 0 4px 14px -4px rgba(17, 24, 22, 0.06);
+  --shadow-card-hover: 0 12px 28px -10px rgba(17, 24, 22, 0.14), 0 4px 10px -4px rgba(17, 24, 22, 0.06);
+  --shadow-elevated: 0 12px 32px -12px rgba(17, 24, 22, 0.14), 0 2px 6px rgba(17, 24, 22, 0.05);
+  --shadow-floating: 0 24px 56px -18px rgba(17, 24, 22, 0.22);
 }
 
 @layer base {
@@ -102,6 +104,43 @@
     outline-offset: 2px;
   }
 
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto !important;
+    }
+    .skeleton-shimmer {
+      animation: none !important;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 80ms !important;
+      transition-property: color, background-color, border-color, opacity !important;
+    }
+  }
+
   ::-webkit-scrollbar {
     width: 7px;
     height: 7px;
@@ -119,18 +158,34 @@
 }
 
 @layer components {
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -3rem;
+    z-index: 60;
+    border-radius: 9999px;
+    background: var(--color-brand);
+    color: #ffffff;
+    padding: 0.5rem 1rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    transition: top 0.15s ease;
+  }
+
+  .skip-link:focus-visible {
+    top: 0.75rem;
+  }
+
   .glass-bento {
     background: #ffffff;
-    border: 1px solid rgba(10, 10, 10, 0.07);
-    box-shadow: 0 1px 2px rgba(10, 10, 10, 0.03), 0 8px 24px -16px rgba(10, 10, 10, 0.12);
+    border: 1px solid var(--color-line);
   }
 
   /* Flat white dashboard card used by the analytics widgets */
   .dash-card {
-    border-radius: 1.125rem;
+    border-radius: 1rem;
     background: #ffffff;
-    border: 1px solid rgba(10, 10, 10, 0.07);
-    box-shadow: 0 1px 2px rgba(10, 10, 10, 0.03), 0 8px 24px -16px rgba(10, 10, 10, 0.12);
+    border: 1px solid var(--color-line);
   }
 
   .glass-bento-dark {

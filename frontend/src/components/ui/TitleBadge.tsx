@@ -35,10 +35,10 @@ export function TitleBadge({
   };
 
   const textMap: Record<TitleVerificationStatus, string> = {
-    verified: "Verified by JajaRent.com",
-    pending: "Pending Verification",
+    verified: "Verified",
+    pending: "Pending verification",
     unverified: "Declared · Unverified",
-    rejected: "Verification Rejected",
+    rejected: "Rejected",
   };
 
   const icon =
@@ -62,7 +62,7 @@ export function TitleBadge({
       {icon}
       <span>{label}</span>
       {!compact && (
-        <span className="text-[10px] uppercase tracking-wider opacity-85">
+        <span className="text-[11px] font-medium opacity-85">
           · {textMap[status]}
         </span>
       )}

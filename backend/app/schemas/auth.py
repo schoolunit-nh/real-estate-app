@@ -36,9 +36,43 @@ class UserPublic(UserSummary):
     bio: str
     is_active: bool
     is_suspended: bool = False
+    notify_email: bool = True
+    notify_push: bool = True
+    notify_deals: bool = True
+    notify_inspections: bool = True
+    notify_marketing: bool = False
     created_at: datetime
     permissions: List[str]
     home_route: str
+
+
+class ProfileUpdateRequest(SQLModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    bio: Optional[str] = None
+    agency_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+
+
+class ChangePasswordRequest(SQLModel):
+    current_password: str
+    new_password: str
+
+
+class NotificationPreferencesUpdate(SQLModel):
+    notify_email: Optional[bool] = None
+    notify_push: Optional[bool] = None
+    notify_deals: Optional[bool] = None
+    notify_inspections: Optional[bool] = None
+    notify_marketing: Optional[bool] = None
+
+
+class NotificationPreferencesRead(SQLModel):
+    notify_email: bool = True
+    notify_push: bool = True
+    notify_deals: bool = True
+    notify_inspections: bool = True
+    notify_marketing: bool = False
 
 
 class UserAdminUpdate(SQLModel):

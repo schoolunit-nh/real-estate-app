@@ -1,4 +1,11 @@
-import type { AdminAnalytics, AreaSuggestion, CatalogPayload, StudioAnalytics } from "../../types";
+import type {
+  AdminAnalytics,
+  AreaSuggestion,
+  CatalogPayload,
+  SalesFunnelRange,
+  SalesFunnelResponse,
+  StudioAnalytics,
+} from "../../types";
 import { apiRequest, buildQuery } from "./client";
 
 export interface PlaceSuggestion {
@@ -61,4 +68,40 @@ export const catalogApi = {
       }>;
     }>("/api/analytics/integrations"),
   getStudioAnalytics: () => apiRequest<StudioAnalytics>("/api/analytics/studio"),
+  recordFunnelEvents: (
+    events: Array<{
+      property_id: string;
+      event_type: "impression" | "click" | "view";
+      source?: string;
+      session_key?: string;
+    }>,
+  ) =>
+    apiRequest<{ recorded: number }>("/api/analytics/events", {
+      method: "POST",
+      body: JSON.stringify({ events }),
+    }),
+  getAdminFunnel: (params: {
+    range: SalesFunnelRange;
+    start_date?: string;
+    end_date?: string;
+    listing_type?: string;
+  }) =>
+    apiRequest<SalesFunnelResponse>(
+      `/api/analytics/funnel/admin${buildQuery({
+        range: params.range,
+        start_date: params.start_date,
+        end_date: params.end_date,
+        listing_type: params.listing_type && params.listing_type !== "all" ? params.listing_type : undefined,
+      })}`,
+    ),
+  getStudioFunnel: (params: {
+    range: Exclude<SalesFunnelRange, "custom">;
+    listing_type?: string;
+  }) =>
+    apiRequest<SalesFunnelResponse>(
+      `/api/analytics/funnel/studio${buildQuery({
+        range: params.range,
+        listing_type: params.listing_type && params.listing_type !== "all" ? params.listing_type : undefined,
+      })}`,
+    ),
 };

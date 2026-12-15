@@ -226,7 +226,7 @@ class CustomerFlowsTests(unittest.TestCase):
             json={"property_id": "prop-banana-2", "rating": 5, "comment": "Looks nice online"},
         )
         self.assertEqual(unverified.status_code, 403)
-        self.assertIn("support@jajarent.com", unverified.json()["detail"])
+        self.assertIn("viewing or closed deal", unverified.json()["detail"])
 
         # 2. Complete a viewing -> generates pending review prompt
         booked = self.client.post(

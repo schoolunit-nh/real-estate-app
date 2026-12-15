@@ -24,6 +24,9 @@ class OpsSettings(SQLModel, table=True):
     cancellation_window_days: int = Field(default=30)
     low_rating_threshold: float = Field(default=3.2)
     low_rating_min_reviews: int = Field(default=3)
+    booking_response_window_hours: int = Field(default=24)
+    booking_payment_window_hours: int = Field(default=24)
+    booking_platform_fee_ngn: int = Field(default=0)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 

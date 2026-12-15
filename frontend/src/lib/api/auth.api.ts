@@ -14,5 +14,21 @@ export const authApi = {
       body: JSON.stringify(payload),
     }),
   me: () => apiRequest<UserPublic>("/api/auth/me"),
+  updateMe: (payload: {
+    name?: string;
+    phone?: string;
+    bio?: string;
+    agency_name?: string;
+    avatar_url?: string;
+  }) =>
+    apiRequest<UserPublic>("/api/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  changePassword: (payload: { current_password: string; new_password: string }) =>
+    apiRequest<void>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   logout: () => apiRequest<void>("/api/auth/logout", { method: "POST" }),
 };

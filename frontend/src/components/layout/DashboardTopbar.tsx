@@ -14,6 +14,7 @@ const PAGE_TITLES: [RegExp, string][] = [
   [/^\/admin\/reviews/, "Review Pipeline"],
   [/^\/admin\/ops/, "Ops Review Queue"],
   [/^\/admin\/ledger/, "Buyer Ledger"],
+  [/^\/admin\/funnel/, "Sales Funnel"],
   [/^\/admin\/properties/, "All Properties"],
   [/^\/admin\/amenities/, "Amenities"],
   [/^\/admin\/integrations/, "Third-Party Services"],
@@ -24,9 +25,12 @@ const PAGE_TITLES: [RegExp, string][] = [
   [/^\/studio\/properties\/[^/]+\/edit/, "Edit Listing"],
   [/^\/studio\/properties/, "My Listings"],
   [/^\/studio\/deals/, "Offers & Viewings"],
+  [/^\/studio\/funnel/, "Sales Funnel"],
   [/^\/studio\/kyc/, "Identity Verification"],
   [/^\/account/, "My Portal"],
   [/^\/messages/, "Messages"],
+  [/^\/notifications/, "Notifications"],
+  [/^\/settings/, "Profile & Settings"],
 ];
 
 function pageTitleFor(pathname: string): string {
@@ -62,7 +66,7 @@ export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:bg-stone lg:hidden"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-xs font-medium text-ink transition-colors hover:bg-stone lg:hidden"
         >
           <svg
             width="16"
@@ -78,6 +82,7 @@ export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
             <path d="M2.5 8h11" />
             <path d="M2.5 12h11" />
           </svg>
+          <span>Menu</span>
         </button>
         <div className={cn("min-w-0", meta && "hidden lg:block")}>
           <p className="truncate font-display text-base font-semibold text-ink sm:text-lg">
@@ -95,7 +100,7 @@ export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
           to="/properties"
           aria-label="Marketplace"
           title="Marketplace"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:bg-stone md:h-9 md:w-auto md:gap-1.5 md:px-3.5 md:text-xs md:font-medium"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:bg-stone md:h-9 md:w-auto md:gap-1.5 md:px-3.5 md:text-xs md:font-medium"
         >
           <Store size={14} />
           <span className="hidden md:inline">Marketplace</span>
@@ -110,12 +115,18 @@ export function DashboardTopbar({ onOpenMobileMenu }: DashboardTopbarProps) {
           </Link>
         )}
         {user && (
-          <span
-            title={user.name}
-            className="hidden h-9 w-9 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white lg:inline-flex"
+          <Link
+            to="/settings"
+            title="Profile & Settings"
+            aria-label="Profile & Settings"
+            className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-[11px] font-semibold text-white transition-opacity hover:opacity-90 lg:inline-flex"
           >
-            {initials(user.name)}
-          </span>
+            {user.avatar_url ? (
+              <img src={user.avatar_url} alt={user.name} className="h-full w-full object-cover" />
+            ) : (
+              initials(user.name)
+            )}
+          </Link>
         )}
       </div>
     </header>

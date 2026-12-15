@@ -76,24 +76,25 @@ export function CityBentoGrid({ activeMarkets }: CityBentoGridProps) {
             </div>
             <Link
               to="/properties"
-              className="text-xs font-semibold uppercase tracking-wider text-ink underline underline-offset-4"
+              className="text-xs font-semibold text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink"
             >
-              View All Markets
+              View all markets
             </Link>
           </div>
 
-            <div className="flex flex-nowrap gap-3 overflow-x-auto pb-2 snap-x snap-mandatory">
+            <div className="flex flex-nowrap gap-4 overflow-x-auto pb-2 snap-x snap-mandatory">
               {marketsToRender.map((city) => (
                 <Link
                   key={city.state}
                   to={`/properties?state=${encodeURIComponent(city.state)}`}
                   onClick={() => recordSearchClue({ state: city.state })}
-                  className="group relative h-36 w-52 shrink-0 snap-start overflow-hidden rounded-2xl border border-line sm:h-40 sm:w-56"
+                  className="group relative h-40 w-56 shrink-0 snap-start overflow-hidden rounded-2xl border border-line sm:h-44 sm:w-60"
                 >
                   <img
                     src={city.image}
                     alt={city.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-500 ease-[var(--ease-slick)] group-hover:scale-[1.04]"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
                   {city.count !== undefined && (

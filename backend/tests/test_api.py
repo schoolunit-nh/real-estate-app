@@ -355,17 +355,29 @@ class RealEstatePlatformTests(unittest.TestCase):
         public_ids = {p["id"] for p in self.client.get("/api/properties").json()}
         self.assertIn(prop_id, public_ids)
 
-        # Agent edits published listing -> automatically moves back to pending_review!
+        # Agent edits published listing -> stays published with pending_edit staged for admin approval
         edit_res = self.client.patch(
             f"/api/properties/{prop_id}",
             headers=agent_headers,
             json={"price_ngn": 435000000},
         )
         self.assertEqual(edit_res.status_code, 200)
-        self.assertEqual(edit_res.json()["status"], "pending_review")
+        self.assertEqual(edit_res.json()["status"], "published")
+        self.assertTrue(edit_res.json()["has_pending_edit"])
+        self.assertEqual(edit_res.json()["price_ngn"], 420000000)
 
         public_ids = {p["id"] for p in self.client.get("/api/properties").json()}
-        self.assertNotIn(prop_id, public_ids)
+        self.assertIn(prop_id, public_ids)
+
+        # Admin approves pending edit -> new price goes live
+        reapprove = self.client.post(
+            f"/api/properties/{prop_id}/review",
+            headers=admin_headers,
+            json={"decision": "approve", "notes": "Price update verified"},
+        )
+        self.assertEqual(reapprove.status_code, 200)
+        self.assertEqual(reapprove.json()["price_ngn"], 435000000)
+        self.assertFalse(reapprove.json()["has_pending_edit"])
 
     def test_offer_to_admin_buyer_ledger_flow(self) -> None:
         cust_headers = {"Authorization": f"Bearer {self._login('customer@jajarent.com')['token']}"}
@@ -386,10 +398,19 @@ class RealEstatePlatformTests(unittest.TestCase):
         self.assertEqual(offer_res.status_code, 201)
         offer_id = offer_res.json()["id"]
 
-        # Agent marks offline payment pending admin verification
-        paid_res = self.client.patch(
+        # Agent accepts offer first, then customer submits payment proof
+        accept_res = self.client.patch(
             f"/api/offers/{offer_id}/status",
             headers=agent_headers,
+            json={"status": "accepted"},
+        )
+        self.assertEqual(accept_res.status_code, 200)
+        self.assertEqual(accept_res.json()["status"], "accepted")
+
+        # Customer submits bank transfer reference
+        paid_res = self.client.patch(
+            f"/api/offers/{offer_id}/status",
+            headers=cust_headers,
             json={
                 "status": "payment_pending_verification",
                 "payment_reference_note": "ZENITH-991822",

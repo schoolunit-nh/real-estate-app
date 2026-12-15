@@ -168,7 +168,7 @@ export function Combobox({
             }}
             className="overflow-hidden rounded-2xl border border-black/10 bg-white/95 shadow-2xl backdrop-blur-xl"
           >
-            <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
+            <div className="flex items-center gap-2 border-b border-line px-3 py-2.5 focus-within:border-brand focus-within:bg-stone/40">
               <Search size={14} className="shrink-0 text-ink-faint" />
               <input
                 ref={searchInputRef}

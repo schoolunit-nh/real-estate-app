@@ -20,9 +20,19 @@ class Property(SQLModel, table=True):
     price_ngn: int = Field(default=0, index=True)
     rent_period: str = Field(default="one_time")  # one_time | yearly | monthly | nightly
     agency_fee_ngn: int = Field(default=0)
+    agency_fee_mode: str = Field(default="percent")  # percent | fixed
+    agency_fee_pct: Optional[float] = None
     legal_fee_ngn: int = Field(default=0)
+    legal_fee_mode: str = Field(default="percent")  # percent | fixed
+    legal_fee_pct: Optional[float] = None
     caution_fee_ngn: int = Field(default=0)
+    caution_fee_mode: str = Field(default="fixed")  # percent | fixed
+    caution_fee_pct: Optional[float] = None
     service_charge_ngn: int = Field(default=0)
+    service_charge_mode: str = Field(default="fixed")  # percent | fixed
+    service_charge_pct: Optional[float] = None
+    inspection_fee_ngn: int = Field(default=0)
+    inspection_mode: str = Field(default="optional")  # optional | required | disabled
 
     # Nigerian Location
     state: str = Field(index=True)
@@ -65,6 +75,15 @@ class Property(SQLModel, table=True):
     created_by_id: str = Field(foreign_key="user.id", index=True)
     landlord_id: Optional[str] = Field(default=None, foreign_key="user.id", index=True)
     agent_id: Optional[str] = Field(default=None, foreign_key="user.id", index=True)
+    # none | pending_approval | approved | rejected
+    landlord_link_status: str = Field(default="none", index=True)
+    landlord_mandate_url: Optional[str] = None
+    landlord_link_requested_by_id: Optional[str] = Field(default=None, foreign_key="user.id")
+    landlord_link_decided_at: Optional[datetime] = None
+    # none | pending_approval | approved | rejected
+    agent_link_status: str = Field(default="none", index=True)
+    agent_link_requested_by_id: Optional[str] = Field(default=None, foreign_key="user.id")
+    agent_link_decided_at: Optional[datetime] = None
 
     # draft | pending_review | changes_requested | rejected | published | reserved | sold | rented | suspended
     status: str = Field(default="draft", index=True)
@@ -73,6 +92,9 @@ class Property(SQLModel, table=True):
     reviewed_at: Optional[datetime] = None
     submitted_at: Optional[datetime] = None
     published_at: Optional[datetime] = None
+    has_pending_edit: bool = Field(default=False, index=True)
+    pending_edit_json: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    draft_expires_at: Optional[datetime] = None
 
     is_featured: bool = Field(default=False)
     views_count: int = Field(default=0)

@@ -18,15 +18,23 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 @router.get("/directory", response_model=List[Union[UserSummary, UserPublicProfile]])
 def list_user_directory(
     role: Optional[str] = None,
+    q: Optional[str] = Query(default=None, max_length=120),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """Lightweight directory for searchable Agent / Landlord / Customer comboboxes."""
+    """Lightweight directory for searchable Agent / Landlord / Customer comboboxes.
+
+    Anti-fraud guard: non-admin partners looking up landlords must supply a search
+    query ``q`` (at least 2 chars) instead of enumerating all landlords on the platform.
+    """
     if current_user.role not in {"admin", "agent", "landlord"}:
         raise HTTPException(
             status_code=403,
             detail="Directory access is restricted to verified partners and admins",
         )
+    term = (q or "").strip().lower()
+    if current_user.role != "admin" and role in {"landlord", "agent"} and len(term) < 2:
+        return []
     stmt = select(User).where(User.is_active == True, User.is_suspended == False)  # noqa: E712
     if role:
         if current_user.role != "admin" and role not in {"agent", "landlord"}:
@@ -34,7 +42,18 @@ def list_user_directory(
         stmt = stmt.where(User.role == role)
     elif current_user.role != "admin":
         stmt = stmt.where(User.role.in_(["agent", "landlord"]))
+    if term:
+        like = f"%{term}%"
+        stmt = stmt.where(
+            or_(
+                func.lower(User.email) == term,
+                func.lower(User.name).like(like),
+                func.lower(func.coalesce(User.agency_name, "")).like(like),
+            )
+        )
     stmt = stmt.order_by(User.name.asc())
+    if current_user.role != "admin":
+        stmt = stmt.limit(15)
     users = session.exec(stmt).all()
     if current_user.role == "admin":
         return [to_user_summary(u) for u in users]

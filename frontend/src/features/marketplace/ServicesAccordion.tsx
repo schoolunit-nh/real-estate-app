@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { cn } from "../../lib/format";
 
 const SERVICES = [
   {
@@ -39,50 +38,48 @@ export function ServicesAccordion() {
         <h2 className="font-display text-3xl font-semibold tracking-tight text-ink">
           Our Expert Property Services
         </h2>
-        {/* <p className="max-w-sm text-sm text-ink-muted">
-          Various services
-        </p> */}
       </div>
 
       <div className="grid gap-3 lg:flex lg:h-72">
         {SERVICES.map((svc, idx) => {
           const isOpen = active === idx;
+          if (isOpen) {
+            return (
+              <article
+                key={svc.num}
+                aria-label={svc.title}
+                className="flex flex-1 flex-col justify-between overflow-hidden rounded-3xl border border-brand bg-brand p-7 text-white transition-all duration-300 ease-[var(--ease-slick)]"
+              >
+                <div>
+                  <span className="font-mono text-xs text-brand-orange">{svc.num}</span>
+                  <h3 className="mt-2 font-display text-2xl font-semibold">{svc.title}</h3>
+                  <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/80">
+                    {svc.body}
+                  </p>
+                </div>
+                <Link
+                  to={svc.to}
+                  className="mt-6 inline-flex min-h-10 w-fit items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft"
+                >
+                  Explore <ArrowUpRight size={14} />
+                </Link>
+              </article>
+            );
+          }
+
           return (
-            <div
+            <button
               key={svc.num}
+              type="button"
+              aria-expanded={false}
               onClick={() => setActive(idx)}
-              className={cn(
-                "cursor-pointer overflow-hidden rounded-3xl border transition-all duration-300",
-                isOpen
-                  ? "flex-1 border-brand bg-brand p-7 text-white"
-                  : "border-line bg-stone p-6 text-ink hover:bg-stone/80 lg:w-28",
-              )}
+              className="flex h-full cursor-pointer items-center gap-3 overflow-hidden rounded-3xl border border-line bg-stone p-6 text-left text-ink transition-colors duration-200 hover:border-line-strong hover:bg-[#eeeee9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand lg:w-28 lg:flex-col lg:justify-between lg:text-center"
             >
-              {isOpen ? (
-                <div className="flex h-full flex-col justify-between">
-                  <div>
-                    <span className="font-mono text-xs text-brand-orange">{svc.num}</span>
-                    <h3 className="mt-2 text-2xl font-semibold">{svc.title}</h3>
-                    <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/75">
-                      {svc.body}
-                    </p>
-                  </div>
-                  <Link
-                    to={svc.to}
-                    className="mt-6 inline-flex w-fit items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-soft"
-                  >
-                    Explore <ArrowUpRight size={14} />
-                  </Link>
-                </div>
-              ) : (
-                <div className="flex h-full items-center gap-3 lg:flex-col lg:justify-between">
-                  <span className="font-mono text-xs text-ink-muted">{svc.num}</span>
-                  <span className="font-medium text-ink lg:[writing-mode:vertical-rl] lg:rotate-180">
-                    {svc.title}
-                  </span>
-                </div>
-              )}
-            </div>
+              <span className="font-mono text-xs text-ink-muted">{svc.num}</span>
+              <span className="text-sm font-medium text-ink lg:[writing-mode:vertical-rl] lg:rotate-180">
+                {svc.title}
+              </span>
+            </button>
           );
         })}
       </div>

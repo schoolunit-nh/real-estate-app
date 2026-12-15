@@ -22,9 +22,19 @@ class PropertyCreate(SQLModel):
     price_ngn: int
     rent_period: Literal["one_time", "yearly", "monthly", "nightly"] = "one_time"
     agency_fee_ngn: int = 0
+    agency_fee_mode: Literal["percent", "fixed"] = "percent"
+    agency_fee_pct: Optional[float] = Field(default=None, ge=0, le=100)
     legal_fee_ngn: int = 0
+    legal_fee_mode: Literal["percent", "fixed"] = "percent"
+    legal_fee_pct: Optional[float] = Field(default=None, ge=0, le=100)
     caution_fee_ngn: int = 0
+    caution_fee_mode: Literal["percent", "fixed"] = "fixed"
+    caution_fee_pct: Optional[float] = Field(default=None, ge=0, le=100)
     service_charge_ngn: int = 0
+    service_charge_mode: Literal["percent", "fixed"] = "fixed"
+    service_charge_pct: Optional[float] = Field(default=None, ge=0, le=100)
+    inspection_fee_ngn: int = Field(default=0, ge=0)
+    inspection_mode: Literal["optional", "required", "disabled"] = "optional"
     state: str
     city: str = ""
     area: str = ""
@@ -45,6 +55,7 @@ class PropertyCreate(SQLModel):
     title_document_url: Optional[str] = None
     listing_tier: Optional[Literal["free", "basic_sale", "featured_sale", "premium_sale"]] = None
     landlord_id: Optional[str] = None
+    landlord_mandate_url: Optional[str] = None
     agent_id: Optional[str] = None
     submit_for_review: bool = False
 
@@ -58,9 +69,19 @@ class PropertyUpdate(SQLModel):
     price_ngn: Optional[int] = Field(default=None, ge=0)
     rent_period: Optional[Literal["one_time", "yearly", "monthly", "nightly"]] = None
     agency_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    agency_fee_mode: Optional[Literal["percent", "fixed"]] = None
+    agency_fee_pct: Optional[float] = Field(default=None, ge=0, le=100)
     legal_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    legal_fee_mode: Optional[Literal["percent", "fixed"]] = None
+    legal_fee_pct: Optional[float] = Field(default=None, ge=0, le=100)
     caution_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    caution_fee_mode: Optional[Literal["percent", "fixed"]] = None
+    caution_fee_pct: Optional[float] = Field(default=None, ge=0, le=100)
     service_charge_ngn: Optional[int] = Field(default=None, ge=0)
+    service_charge_mode: Optional[Literal["percent", "fixed"]] = None
+    service_charge_pct: Optional[float] = Field(default=None, ge=0, le=100)
+    inspection_fee_ngn: Optional[int] = Field(default=None, ge=0)
+    inspection_mode: Optional[Literal["optional", "required", "disabled"]] = None
     state: Optional[str] = None
     city: Optional[str] = None
     area: Optional[str] = None
@@ -81,6 +102,7 @@ class PropertyUpdate(SQLModel):
     title_document_url: Optional[str] = None
     listing_tier: Optional[Literal["free", "basic_sale", "featured_sale", "premium_sale"]] = None
     landlord_id: Optional[str] = None
+    landlord_mandate_url: Optional[str] = None
     agent_id: Optional[str] = None
     is_featured: Optional[bool] = None
 
@@ -91,6 +113,16 @@ class PropertyReviewRequest(SQLModel):
     title_verified: Optional[bool] = None
     title_verification_status: Optional[Literal["unverified", "pending", "verified", "rejected"]] = None
     title_verification_notes: Optional[str] = None
+
+
+class LandlordLinkDecisionRequest(SQLModel):
+    decision: Literal["approve", "reject"]
+    notes: str = ""
+
+
+class AgentLinkDecisionRequest(SQLModel):
+    decision: Literal["approve", "reject"]
+    notes: str = ""
 
 
 class PropertySuspendRequest(SQLModel):
@@ -125,9 +157,19 @@ class PropertyRead(SQLModel):
     price_ngn: int
     rent_period: str
     agency_fee_ngn: int
+    agency_fee_mode: str = "fixed"
+    agency_fee_pct: Optional[float] = None
     legal_fee_ngn: int
+    legal_fee_mode: str = "fixed"
+    legal_fee_pct: Optional[float] = None
     caution_fee_ngn: int
+    caution_fee_mode: str = "fixed"
+    caution_fee_pct: Optional[float] = None
     service_charge_ngn: int
+    service_charge_mode: str = "fixed"
+    service_charge_pct: Optional[float] = None
+    inspection_fee_ngn: int = 0
+    inspection_mode: str = "optional"
     total_initial_ngn: int
     state: str
     city: str
@@ -159,12 +201,22 @@ class PropertyRead(SQLModel):
     created_by_id: str
     landlord_id: Optional[str] = None
     agent_id: Optional[str] = None
+    landlord_link_status: str = "none"
+    landlord_mandate_url: Optional[str] = None
+    landlord_link_requested_by_id: Optional[str] = None
+    landlord_link_decided_at: Optional[datetime] = None
+    agent_link_status: str = "none"
+    agent_link_requested_by_id: Optional[str] = None
+    agent_link_decided_at: Optional[datetime] = None
     status: str
     review_notes: Optional[str] = None
     reviewed_by_id: Optional[str] = None
     reviewed_at: Optional[datetime] = None
     submitted_at: Optional[datetime] = None
     published_at: Optional[datetime] = None
+    has_pending_edit: bool = False
+    pending_edit_json: Optional[Dict[str, Any]] = None
+    draft_expires_at: Optional[datetime] = None
     is_featured: bool
     views_count: int
     created_at: datetime

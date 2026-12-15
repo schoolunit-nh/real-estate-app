@@ -29,10 +29,7 @@ class PaystackNotConfiguredError(HTTPException):
     def __init__(self) -> None:
         super().__init__(
             status_code=503,
-            detail=(
-                "Paystack is not configured on this server. "
-                "Set REALESTATE_PAYSTACK_SECRET_KEY in backend/.env to enable paid Featured and Premium sale promotions."
-            ),
+            detail="Paystack is not configured right now. Online payments are temporarily unavailable.",
         )
 
 
@@ -85,7 +82,10 @@ class PaystackService:
                 pass
             raise HTTPException(status_code=502, detail=detail) from exc
         except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"Unable to reach Paystack: {exc}") from exc
+            raise HTTPException(
+                status_code=502,
+                detail="Unable to reach the payment provider right now. Please try again.",
+            ) from exc
 
         if not body.get("status"):
             raise HTTPException(

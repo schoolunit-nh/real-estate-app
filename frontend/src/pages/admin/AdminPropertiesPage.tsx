@@ -213,7 +213,7 @@ export function AdminPropertiesPage() {
                   <Link
                     to={`/studio/properties/${p.id}/edit`}
                     aria-label="Edit property"
-                    className="rounded-xl border border-line bg-white p-2 text-ink"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-ink"
                   >
                     <Pencil size={14} />
                   </Link>
@@ -223,7 +223,7 @@ export function AdminPropertiesPage() {
                         type="button"
                         disabled={busyId === p.id}
                         onClick={() => handleRestore(p)}
-                        className="rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800"
+                        className="inline-flex min-h-10 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800"
                       >
                         Restore
                       </button>
@@ -235,7 +235,7 @@ export function AdminPropertiesPage() {
                           setSuspendTarget(p);
                           setSuspendReason("");
                         }}
-                        className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-800"
+                        className="inline-flex min-h-10 items-center rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-800"
                       >
                         Suspend
                       </button>
@@ -245,7 +245,7 @@ export function AdminPropertiesPage() {
                     disabled={busyId === p.id}
                     onClick={() => handleDelete(p)}
                     aria-label="Delete property"
-                    className="rounded-xl border border-red-200 bg-red-50 p-2 text-danger"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-danger"
                   >
                     <Trash2 size={14} />
                   </button>

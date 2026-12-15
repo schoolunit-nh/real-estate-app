@@ -71,7 +71,7 @@ export function MobileBottomNav({ mode = "public" }: { mode?: "public" | "dashbo
               end={item.end}
               className={({ isActive }) =>
                 cn(
-                  "flex min-w-[56px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium transition-colors",
+                  "flex min-h-11 min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium transition-colors",
                   isActive ? "text-brand" : "text-ink-muted hover:text-ink",
                 )
               }

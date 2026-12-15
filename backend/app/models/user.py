@@ -19,6 +19,11 @@ class User(SQLModel, table=True):
     warning_count: int = Field(default=0)
     ranking_penalty: int = Field(default=0)
     is_suspended: bool = Field(default=False)
+    notify_email: bool = Field(default=True)
+    notify_push: bool = Field(default=True)
+    notify_deals: bool = Field(default=True)
+    notify_inspections: bool = Field(default=True)
+    notify_marketing: bool = Field(default=False)
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

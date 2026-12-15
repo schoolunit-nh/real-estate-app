@@ -100,7 +100,7 @@ function buildFrontendServices(): ServiceItem[] {
       mapStatus = "connected";
       mapSummary = "Mapbox GL JS is equipped with live interactive price pins and automatic OSM fallback.";
     } else {
-      equippedName = "OpenStreetMap (Fallback — Mapbox token missing)";
+      equippedName = "OpenStreetMap (Fallback: Mapbox token missing)";
       mapStatus = "fallback";
       mapSummary = "VITE_MAP_PROVIDER is set to mapbox, but VITE_MAPBOX_TOKEN is missing so maps fall back to OpenStreetMap.";
     }
@@ -110,7 +110,7 @@ function buildFrontendServices(): ServiceItem[] {
       mapStatus = "connected";
       mapSummary = "Google Maps JS is equipped with automatic fallback to OpenStreetMap on failure.";
     } else {
-      equippedName = "OpenStreetMap (Fallback — Google Maps key missing)";
+      equippedName = "OpenStreetMap (Fallback: Google Maps key missing)";
       mapStatus = "fallback";
       mapSummary = "VITE_MAP_PROVIDER is set to google, but VITE_GOOGLE_MAPS_API_KEY is missing so maps fall back to OpenStreetMap.";
     }
@@ -146,7 +146,7 @@ function buildFrontendServices(): ServiceItem[] {
       status: fbReady ? "connected" : "unconfigured",
       summary: fbReady
         ? "Browser web push subscription & VAPID key are configured."
-        : "Not configured — browser push prompts are disabled until VITE_FIREBASE_* keys are added.",
+        : "Not configured: browser push prompts are disabled until VITE_FIREBASE_* keys are added.",
       details: [
         { label: "Project ID", value: fbProject || "Not set" },
         { label: "VAPID Key", value: fbVapid ? "Configured" : "Missing" },
@@ -203,24 +203,24 @@ export function AdminIntegrationsPage() {
         description={`Maps, payments, identity checks, email and storage providers${
           appMeta ? ` · ${appMeta.app_name} v${appMeta.app_version}` : ""
         }`}
-        actions={
-          <button
-            type="button"
-            onClick={load}
-            disabled={loading}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone disabled:opacity-50 sm:w-auto"
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
-          </button>
-        }
       />
 
-      <p className="text-xs text-ink-muted">
-        <strong className="font-semibold text-chart-1">{connectedCount}</strong> connected ·{" "}
-        <strong className="font-semibold text-amber-700">{fallbackCount}</strong> on fallback ·{" "}
-        <strong className="font-semibold text-red-700">{unconfiguredCount}</strong> not configured · Map:{" "}
-        {equippedMap.provider}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-ink-muted">
+          <strong className="font-semibold text-chart-1">{connectedCount}</strong> connected ·{" "}
+          <strong className="font-semibold text-amber-700">{fallbackCount}</strong> on fallback ·{" "}
+          <strong className="font-semibold text-red-700">{unconfiguredCount}</strong> not configured · Map:{" "}
+          {equippedMap.provider}
+        </p>
+        <button
+          type="button"
+          onClick={load}
+          disabled={loading}
+          className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone disabled:opacity-50"
+        >
+          <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
+        </button>
+      </div>
 
       {error && (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-danger">
@@ -241,7 +241,7 @@ export function AdminIntegrationsPage() {
             if (group.length === 0) return null;
             return (
               <section key={cat} className="space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                <h2 className="text-xs font-semibold text-ink-muted">
                   {cat}
                 </h2>
                 <div className="grid gap-4 md:grid-cols-2">

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, Wifi, WifiOff } from "lucide-react";
+import { ArrowUpRight, Send, Wifi, WifiOff } from "lucide-react";
+import { Link } from "react-router-dom";
+import { EmptyState } from "../../components/ui";
 import { useInquirySocket } from "../../hooks/useInquirySocket";
 import { useAuth } from "../../lib/auth-context";
 import { cn, formatDateTime } from "../../lib/format";
@@ -32,11 +34,19 @@ export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
 
   if (!thread) {
     return (
-      <div className="flex h-full items-center justify-center p-8 text-sm text-ink-muted">
-        Select an inquiry conversation to start messaging.
+      <div className="flex h-full min-h-[360px] items-center justify-center p-6">
+        <EmptyState
+          compact
+          variant="messages"
+          title="Select a conversation"
+          description="Choose a thread from the left to read messages and reply."
+          className="border-0"
+        />
       </div>
     );
   }
+
+  const isAdvertiser = user?.role === "agent" || user?.role === "landlord";
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -57,25 +67,51 @@ export function InquiryChatPane({ thread, onMessage }: InquiryChatPaneProps) {
   const displayError = error || loadError;
 
   return (
-    <div className="flex h-[560px] flex-col">
-      <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
-        <div>
-          <h3 className="text-sm font-semibold text-ink">
-            {thread.property?.title ?? thread.subject}
-          </h3>
-          <p className="text-xs text-ink-muted">
+    <div className="flex h-[calc(100dvh-16rem)] min-h-[380px] max-h-[620px] flex-col md:h-[560px] md:max-h-none">
+      <header className="flex flex-col items-start gap-2.5 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+          {thread.property?.slug ? (
+            <Link
+              to={`/properties/${thread.property.slug}`}
+              className="inline-flex items-center gap-1 truncate text-sm font-semibold text-ink hover:text-brand hover:underline"
+            >
+              <span className="truncate">{thread.property.title}</span>
+              <ArrowUpRight size={13} className="shrink-0" />
+            </Link>
+          ) : (
+            <h3 className="truncate text-sm font-semibold text-ink">
+              {thread.property?.title ?? thread.subject}
+            </h3>
+          )}
+          <p className="truncate text-xs text-ink-muted">
             {thread.customer?.name} · {thread.partner?.name}
           </p>
         </div>
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium",
-            connected ? "bg-emerald-50 text-emerald-700" : "bg-stone text-ink-faint",
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+          {thread.property?.slug && (
+            <Link
+              to={`/properties/${thread.property.slug}`}
+              className="rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-stone"
+            >
+              View Listing
+            </Link>
           )}
-        >
-          {connected ? <Wifi size={12} /> : <WifiOff size={12} />}
-          {connected ? "Live" : "REST"}
-        </span>
+          <Link
+            to={isAdvertiser ? "/studio/deals" : "/account"}
+            className="rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-stone"
+          >
+            {isAdvertiser ? "Manage Deals" : "My Portal"}
+          </Link>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium",
+              connected ? "bg-emerald-50 text-emerald-700" : "bg-stone text-ink-faint",
+            )}
+          >
+            {connected ? <Wifi size={12} /> : <WifiOff size={12} />}
+            {connected ? "Live" : "Synced"}
+          </span>
+        </div>
       </header>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-5">

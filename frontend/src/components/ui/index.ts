@@ -19,3 +19,4 @@ export * from "./AttentionList";
 export * from "./StatTile";
 export * from "./SegmentedControl";
 export * from "./PhoneInput";
+export * from "./CurrencyInput";

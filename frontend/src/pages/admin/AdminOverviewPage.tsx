@@ -201,13 +201,21 @@ export function AdminOverviewPage() {
               : "Nothing is waiting on you."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => exportAnalyticsCsv(analytics)}
-          className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone sm:inline-flex"
-        >
-          <Download size={14} /> Export CSV
-        </button>
+        <div className="hidden shrink-0 items-center gap-2 sm:inline-flex">
+          <Link
+            to="/admin/funnel"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone"
+          >
+            Sales funnel
+          </Link>
+          <button
+            type="button"
+            onClick={() => exportAnalyticsCsv(analytics)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 text-xs font-medium text-ink hover:bg-stone"
+          >
+            <Download size={14} /> Export CSV
+          </button>
+        </div>
       </div>
 
       {/* Key numbers: 2×2 on phones, 4-up on desktop */}

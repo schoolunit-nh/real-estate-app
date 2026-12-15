@@ -5,6 +5,8 @@ import { RequireAuth } from "./components/layout/RequireAuth";
 import { useRouteMemory } from "./hooks/useRouteMemory";
 import { AuthProvider } from "./lib/auth-context";
 import { CustomerPortalPage } from "./pages/account/CustomerPortalPage";
+import { NotificationsPage } from "./pages/account/NotificationsPage";
+import { ProfileSettingsPage } from "./pages/account/ProfileSettingsPage";
 import { AdminAmenitiesPage } from "./pages/admin/AdminAmenitiesPage";
 import { AdminBuyerLedgerPage } from "./pages/admin/AdminBuyerLedgerPage";
 import { AdminIntegrationsPage } from "./pages/admin/AdminIntegrationsPage";
@@ -24,6 +26,7 @@ import { RegisterPage } from "./pages/public/RegisterPage";
 import { StudioDealsPage } from "./pages/studio/StudioDealsPage";
 import { StudioKycPage } from "./pages/studio/StudioKycPage";
 import { StudioOverviewPage } from "./pages/studio/StudioOverviewPage";
+import { SalesFunnelPage } from "./pages/analytics/SalesFunnelPage";
 import { StudioPropertiesPage } from "./pages/studio/StudioPropertiesPage";
 import { StudioPropertyEditorPage } from "./pages/studio/StudioPropertyEditorPage";
 
@@ -59,6 +62,7 @@ export default function App() {
               <Route element={<RequireAuth permission="transactions.view_all" />}>
                 <Route path="ledger" element={<AdminBuyerLedgerPage />} />
               </Route>
+              <Route path="funnel" element={<SalesFunnelPage scope="admin" />} />
               <Route element={<RequireAuth permission="properties.manage_all" />}>
                 <Route path="properties" element={<AdminPropertiesPage />} />
               </Route>
@@ -80,6 +84,7 @@ export default function App() {
               <Route path="properties/new" element={<StudioPropertyEditorPage />} />
               <Route path="properties/:id/edit" element={<StudioPropertyEditorPage />} />
               <Route path="deals" element={<StudioDealsPage />} />
+              <Route path="funnel" element={<SalesFunnelPage scope="studio" />} />
               <Route path="kyc" element={<StudioKycPage />} />
             </Route>
           </Route>
@@ -93,6 +98,13 @@ export default function App() {
           <Route element={<RequireAuth permission="chat.access" />}>
             <Route path="messages" element={<DashboardLayout />}>
               <Route index element={<MessagesPage />} />
+            </Route>
+          </Route>
+
+          <Route element={<RequireAuth />}>
+            <Route element={<DashboardLayout />}>
+              <Route path="settings" element={<ProfileSettingsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
             </Route>
           </Route>
 

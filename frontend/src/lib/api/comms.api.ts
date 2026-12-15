@@ -10,8 +10,8 @@ import type {
 import { API_BASE, apiRequest, buildQuery, getToken } from "./client";
 
 export const usersApi = {
-  directory: (role?: Role) =>
-    apiRequest<UserSummary[]>(`/api/users/directory${buildQuery({ role })}`),
+  directory: (role?: Role, q?: string) =>
+    apiRequest<UserSummary[]>(`/api/users/directory${buildQuery({ role, q })}`),
   listAll: (role?: Role) =>
     apiRequest<UserPublic[]>(`/api/users${buildQuery({ role })}`),
   listPage: (params: {

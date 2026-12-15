@@ -192,15 +192,6 @@ export function AdminAmenitiesPage() {
       <PageHeader
         title="Amenities"
         description={`Features landlords and agents can add to listings · used ${stats.totalUsage} times`}
-        actions={
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3.5 py-2.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-brand-hover sm:w-auto"
-          >
-            <Plus size={14} /> Add amenity
-          </button>
-        }
       />
 
       {pageError && (
@@ -224,17 +215,25 @@ export function AdminAmenitiesPage() {
                 className="input-field w-full pl-9"
               />
             </div>
-            <SegmentedControl
-              ariaLabel="Status"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={[
-                { value: "all", label: `All ${stats.total}` },
-                { value: "active", label: `Active ${stats.active}` },
-                { value: "hidden", label: `Hidden ${stats.hidden}` },
-              ]}
-              className="self-start sm:self-auto"
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:shrink-0">
+              <SegmentedControl
+                ariaLabel="Status"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: "all", label: `All ${stats.total}` },
+                  { value: "active", label: `Active ${stats.active}` },
+                  { value: "hidden", label: `Hidden ${stats.hidden}` },
+                ]}
+              />
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-brand-hover"
+              >
+                <Plus size={14} /> Add amenity
+              </button>
+            </div>
           </div>
 
           {/* One swipeable row on phones, wraps on wider screens. */}

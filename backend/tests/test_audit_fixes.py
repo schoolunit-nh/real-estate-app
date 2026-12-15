@@ -120,8 +120,11 @@ class AuditFixesTests(unittest.TestCase):
         # Customer forbidden from user directory
         self.assertEqual(self.client.get("/api/users/directory", headers=cust_h).status_code, 403)
 
-        # Agent gets directory without email/phone PII
-        dir_res = self.client.get("/api/users/directory?role=landlord", headers=agent_h)
+        # Agent cannot dump all landlords without a search query, and directory strips email/phone PII
+        empty_dir = self.client.get("/api/users/directory?role=landlord", headers=agent_h)
+        self.assertEqual(empty_dir.status_code, 200)
+        self.assertEqual(empty_dir.json(), [])
+        dir_res = self.client.get("/api/users/directory?role=landlord&q=Babajide", headers=agent_h)
         self.assertEqual(dir_res.status_code, 200)
         self.assertGreaterEqual(len(dir_res.json()), 1)
         for u in dir_res.json():
@@ -295,7 +298,7 @@ class AuditFixesTests(unittest.TestCase):
             json={
                 "property_id": "prop-ikoyi-1",
                 "rating": 2,
-                "tags": ["Punctual"],
+                "tags": ["Late or no-show"],
                 "comment": "Arrived thirty minutes late without prior notice.",
             },
         )
@@ -700,7 +703,8 @@ class AuditFixesTests(unittest.TestCase):
         cust_notifs = self.client.get("/api/notifications", headers=cust_h).json()
         self.assertTrue(any(n["category"] == "search_alert" for n in cust_notifs))
 
-        # Two offers on prop-ikoyi-1: accept both -> cancel one -> property remains 'reserved'
+        # Two offers on prop-ikoyi-1: accepting o1 reserves property so o2 cannot double-reserve (409);
+        # declining o1 releases property back to published so o2 can then be accepted and closed.
         o1 = self.client.post(
             "/api/offers",
             headers=cust_h,
@@ -717,9 +721,9 @@ class AuditFixesTests(unittest.TestCase):
         )
         self.assertEqual(
             self.client.patch(f"/api/offers/{o2['id']}/status", headers=agent_h, json={"status": "accepted"}).status_code,
-            200,
+            409,
         )
-        # Customer cannot cancel an already-accepted offer; agent declining one keeps property 'reserved' for the other
+        # Customer cannot cancel an already-accepted offer; declining o1 returns property to published, then accepting o2 reserves it
         self.assertEqual(
             self.client.patch(f"/api/offers/{o1['id']}/status", headers=cust_h, json={"status": "cancelled"}).status_code,
             400,
@@ -728,8 +732,13 @@ class AuditFixesTests(unittest.TestCase):
             self.client.patch(f"/api/offers/{o1['id']}/status", headers=agent_h, json={"status": "declined"}).status_code,
             200,
         )
-        prop_after_cancel = self.client.get("/api/properties/prop-ikoyi-1").json()
-        self.assertEqual(prop_after_cancel["status"], "reserved")
+        self.assertEqual(self.client.get("/api/properties/prop-ikoyi-1").json()["status"], "published")
+        self.assertEqual(
+            self.client.patch(f"/api/offers/{o2['id']}/status", headers=agent_h, json={"status": "accepted"}).status_code,
+            200,
+        )
+        prop_after_accept = self.client.get("/api/properties/prop-ikoyi-1").json()
+        self.assertEqual(prop_after_accept["status"], "reserved")
 
         # Cannot reopen declined offer
         self.assertEqual(

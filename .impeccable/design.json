@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T10:35:00+01:00",
+  "title": "Design System: JajaRent",
+  "extensions": {
+    "colorMeta": {
+      "brand": {
+        "role": "primary",
+        "displayName": "Architectural Forest",
+        "canonical": "#023a2f",
+        "tonalRamp": ["#e7f2ef", "#cfe5de", "#0f5b4c", "#034d3e", "#023a2f"]
+      },
+      "brandWarm": {
+        "role": "secondary",
+        "displayName": "Warm Terracotta",
+        "canonical": "#b8520d",
+        "tonalRamp": ["#fff5e8", "#fe9a4e", "#d97226", "#b8520d"]
+      },
+      "verified": {
+        "role": "status",
+        "displayName": "Title Verified Emerald",
+        "canonical": "#047857"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Obsidian Ink",
+        "canonical": "#111816",
+        "tonalRamp": ["#ffffff", "#f7f7f5", "#e6e6e1", "#c8c8c1", "#5c6460", "#4b5552", "#111816"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Plus Jakarta Sans", "purpose": "Hero and section headlines." },
+      "body": { "displayName": "DM Sans", "purpose": "Body copy, navigation, forms, and UI labels." },
+      "mono": { "displayName": "JetBrains Mono", "purpose": "Financial Naira figures, fees, and reference codes." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 3px rgba(17, 24, 22, 0.06), 0 4px 14px -4px rgba(17, 24, 22, 0.06)", "purpose": "Subtle floating popovers and elevated pills." },
+      { "name": "elevated", "value": "0 12px 32px -12px rgba(17, 24, 22, 0.14), 0 2px 6px rgba(17, 24, 22, 0.05)", "purpose": "Hero floating Airbnb-style search pill." },
+      { "name": "floating", "value": "0 24px 56px -18px rgba(17, 24, 22, 0.22)", "purpose": "Portaled modals and slide-over drawers." }
+    ],
+    "motion": [
+      { "name": "ease-slick", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Airbnb-grade responsive control transitions and photo zoom." },
+      { "name": "ease-standard", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Color and border state feedback." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast deep forest pill button for main navigation and submission actions.",
+      "html": "<button class=\"ds-btn-primary\">Explore listings</button>",
+      "css": ".ds-btn-primary { background: #023a2f; color: #ffffff; border-radius: 9999px; padding: 10px 20px; font-family: 'DM Sans', sans-serif; font-weight: 600; transition: background-color 0.18s cubic-bezier(0.22,1,0.36,1); } .ds-btn-primary:hover { background: #034d3e; }"
+    },
+    {
+      "name": "Hero Search Pill",
+      "kind": "custom",
+      "refersTo": "search-pill",
+      "description": "Floating segmented Airbnb-style pill hosting location, property type, max budget, and search trigger.",
+      "html": "<div class=\"ds-search-pill\"><span>Where in Nigeria?</span><span>Any type</span><span>Any budget</span><button>Search</button></div>",
+      "css": ".ds-search-pill { display: flex; align-items: center; background: #ffffff; border: 1px solid #e6e6e1; border-radius: 9999px; padding: 8px 8px 8px 20px; box-shadow: 0 12px 32px -12px rgba(17,24,22,0.14); }"
+    },
+    {
+      "name": "Unboxed Listing Card",
+      "kind": "card",
+      "refersTo": "property-card",
+      "description": "Borderless photo-first listing unit with clean rounded media and scannable price/location metadata below.",
+      "html": "<article class=\"ds-card\"><div class=\"media\"></div><h3>3 Bedroom Terrace Duplex</h3><p>Lekki Phase 1, Lagos</p><strong>₦8,500,000 / yr</strong></article>",
+      "css": ".ds-card { background: transparent; } .ds-card .media { aspect-ratio: 4/3; border-radius: 16px; overflow: hidden; background: #f7f7f5; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Sunlit Architectural Clarity",
+    "overview": "JajaRent combines Airbnb's photography-first browsing rhythm with calm Nigerian architectural clarity. Public discovery lives on pure daylight white with unboxed media, while operational tools use quiet single-hairline workspaces.",
+    "keyCharacteristics": [
+      "Unboxed photo-first listing cards directly on #ffffff canvas",
+      "Daylight hero fade from pure white to sunlit modern architecture",
+      "Architectural forest #023a2f strictly for commitment actions and focus",
+      "Tabular monospace JetBrains Mono restricted to Naira amounts and reference IDs"
+    ],
+    "rules": [
+      { "name": "The Daylight Contrast Rule", "body": "Keep secondary copy at #4b5552 or #5c6460 so metadata exceeds 5.6:1 on both white and limestone.", "section": "colors" },
+      { "name": "The Earned Warmth Rule", "body": "Reserve #fe9a4e highlights strictly on #023a2f dark containers; use #b8520d on light grounds.", "section": "colors" }
+    ],
+    "dos": [
+      "Do keep listing cards borderless without stacked drop shadows",
+      "Do format every Naira input with live commas",
+      "Do enforce 44px minimum touch targets on mobile controls"
+    ],
+    "donts": [
+      "Don't use clickable divs or decorative Unicode/emojis",
+      "Don't ship tracked uppercase eyebrow kickers above section headings",
+      "Don't wrap cards inside cards with competing borders and shadows"
+    ]
+  }
+}

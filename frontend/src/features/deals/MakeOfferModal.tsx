@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { Combobox, Modal, type ComboboxOption } from "../../components/ui";
+import { Combobox, CurrencyInput, Modal, type ComboboxOption } from "../../components/ui";
 import { useFormDraft } from "../../hooks/useFormDraft";
 import { offersApi } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
@@ -56,12 +56,27 @@ export function MakeOfferModal({ open, onClose, property, onSuccess }: MakeOffer
   const askingPrice = property.price_ngn;
   const deltaNgn = numericAmount - askingPrice;
   const deltaPct = askingPrice > 0 ? Math.round((deltaNgn / askingPrice) * 1000) / 10 : 0;
-  const ancillaryFees =
-    property.agency_fee_ngn +
-    property.legal_fee_ngn +
-    property.caution_fee_ngn +
-    property.service_charge_ngn;
-  const estimatedTotalOutlay = (numericAmount > 0 ? numericAmount : askingPrice) + ancillaryFees;
+  const effectiveBase = numericAmount > 0 ? numericAmount : askingPrice;
+
+  const agencyFee =
+    property.agency_fee_mode === "percent" && (property.agency_fee_pct ?? 0) > 0
+      ? Math.round((effectiveBase * (property.agency_fee_pct ?? 0)) / 100)
+      : property.agency_fee_ngn;
+  const legalFee =
+    property.legal_fee_mode === "percent" && (property.legal_fee_pct ?? 0) > 0
+      ? Math.round((effectiveBase * (property.legal_fee_pct ?? 0)) / 100)
+      : property.legal_fee_ngn;
+  const cautionFee =
+    property.caution_fee_mode === "percent" && (property.caution_fee_pct ?? 0) > 0
+      ? Math.round((effectiveBase * (property.caution_fee_pct ?? 0)) / 100)
+      : property.caution_fee_ngn;
+  const serviceCharge =
+    property.service_charge_mode === "percent" && (property.service_charge_pct ?? 0) > 0
+      ? Math.round((effectiveBase * (property.service_charge_pct ?? 0)) / 100)
+      : property.service_charge_ngn;
+
+  const ancillaryFees = agencyFee + legalFee + cautionFee + serviceCharge;
+  const estimatedTotalOutlay = effectiveBase + ancillaryFees;
 
   const presets = [
     { label: "Asking price", value: askingPrice },
@@ -214,23 +229,79 @@ export function MakeOfferModal({ open, onClose, property, onSuccess }: MakeOffer
               })}
             </div>
 
-            <input
+            <CurrencyInput
               id="offer-base-amount"
-              type="number"
               min={1000}
               required
-              value={amount}
-              onChange={(e) => setDraft((prev) => ({ ...prev, amount: e.target.value }))}
-              className="input-field font-mono tabular-nums"
+              allowEmpty
+              value={numericAmount || ""}
+              onChange={(nextVal) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  amount: nextVal !== "" ? String(nextVal) : "",
+                }))
+              }
             />
 
-            <div className="flex items-center justify-between rounded-xl border border-line bg-stone/60 px-3.5 py-2.5 text-xs">
-              <span className="text-ink-muted">
-                Est. Total Initial Outlay {ancillaryFees > 0 ? "(incl. Nigerian fees)" : ""}
-              </span>
-              <span className="font-mono text-sm font-semibold tabular-nums text-ink">
-                {formatNaira(estimatedTotalOutlay)}
-              </span>
+            <div className="space-y-1.5 rounded-xl border border-line bg-stone/60 px-3.5 py-3 text-xs">
+              <div className="flex items-center justify-between text-ink-muted">
+                <span>Base Offer Amount</span>
+                <span className="font-mono tabular-nums text-ink">{formatNaira(effectiveBase)}</span>
+              </div>
+              {agencyFee > 0 && (
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span>
+                    Agency Fee
+                    {property.agency_fee_mode === "percent" && property.agency_fee_pct
+                      ? ` (${property.agency_fee_pct}% of offer)`
+                      : ""}
+                  </span>
+                  <span className="font-mono tabular-nums text-ink">{formatNaira(agencyFee)}</span>
+                </div>
+              )}
+              {legalFee > 0 && (
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span>
+                    Legal / Agreement Fee
+                    {property.legal_fee_mode === "percent" && property.legal_fee_pct
+                      ? ` (${property.legal_fee_pct}% of offer)`
+                      : ""}
+                  </span>
+                  <span className="font-mono tabular-nums text-ink">{formatNaira(legalFee)}</span>
+                </div>
+              )}
+              {cautionFee > 0 && (
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span>
+                    Caution / Security Deposit
+                    {property.caution_fee_mode === "percent" && property.caution_fee_pct
+                      ? ` (${property.caution_fee_pct}% of offer)`
+                      : ""}
+                  </span>
+                  <span className="font-mono tabular-nums text-ink">{formatNaira(cautionFee)}</span>
+                </div>
+              )}
+              {serviceCharge > 0 && (
+                <div className="flex items-center justify-between text-ink-muted">
+                  <span>
+                    Service Charge
+                    {property.service_charge_mode === "percent" && property.service_charge_pct
+                      ? ` (${property.service_charge_pct}% of offer)`
+                      : ""}
+                  </span>
+                  <span className="font-mono tabular-nums text-ink">
+                    {formatNaira(serviceCharge)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between border-t border-line/70 pt-1.5 font-medium text-ink">
+                <span>
+                  Est. Total Initial Outlay {ancillaryFees > 0 ? "(incl. fees)" : ""}
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-ink">
+                  {formatNaira(estimatedTotalOutlay)}
+                </span>
+              </div>
             </div>
           </div>
 

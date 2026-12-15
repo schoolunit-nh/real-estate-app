@@ -68,14 +68,22 @@ export function PartnerContactCard({
           <HandCoins size={16} /> Make Offer / Reserve
         </button>
 
-        <button
-          type="button"
-          onClick={onBookInspection}
-          disabled={!canTransact}
-          className="btn-secondary w-full px-4 py-3 text-sm"
-        >
-          <Calendar size={16} /> Book Viewing
-        </button>
+        {property.inspection_mode !== "disabled" && (
+          <button
+            type="button"
+            onClick={onBookInspection}
+            disabled={!canTransact}
+            className="btn-secondary w-full px-4 py-3 text-sm"
+          >
+            <Calendar size={16} /> Book Viewing
+          </button>
+        )}
+
+        {property.inspection_mode === "required" && canTransact && (
+          <p className="rounded-xl bg-stone/70 px-3 py-2 text-[11px] text-ink-muted">
+            A viewing is required before placing an offer on this property.
+          </p>
+        )}
 
         <button
           type="button"
@@ -88,7 +96,7 @@ export function PartnerContactCard({
         {!canTransact && (
           <p className="rounded-xl border border-line bg-stone/60 px-3 py-2 text-center text-[11px] text-ink-muted">
             {property.status === "reserved"
-              ? "Currently reserved pending verification."
+              ? "Currently reserved pending deal verification."
               : "This property is closed and no longer accepting offers."}
           </p>
         )}

@@ -1,4 +1,5 @@
 import { MessageSquare } from "lucide-react";
+import { Link } from "react-router-dom";
 import { cn, formatDateTime } from "../../lib/format";
 import type { InquiryThread } from "../../types";
 
@@ -11,9 +12,15 @@ interface InquiryThreadListProps {
 export function InquiryThreadList({ threads, selectedId, onSelect }: InquiryThreadListProps) {
   if (threads.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-8 text-center text-xs text-ink-muted">
-        <MessageSquare size={22} className="mb-2 text-ink-faint" />
-        No property inquiries yet. Start one from any listing page.
+      <div className="flex flex-col items-center justify-center p-8 text-center">
+        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-xl bg-stone text-brand">
+          <MessageSquare size={18} />
+        </div>
+        <p className="text-xs font-semibold text-ink">No property inquiries yet</p>
+        <p className="mt-1 text-xs text-ink-muted">Start a conversation from any listing page.</p>
+        <Link to="/properties" className="btn-tertiary mt-3 px-3 py-1.5 text-xs">
+          Browse Properties
+        </Link>
       </div>
     );
   }

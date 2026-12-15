@@ -5,9 +5,12 @@ import { PublicNavbar } from "./PublicNavbar";
 
 export function PublicLayout() {
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+    <div className="flex min-h-screen flex-col bg-canvas pb-[calc(3.5rem+env(safe-area-inset-bottom))] text-ink md:pb-0">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <PublicNavbar />
-      <main className="flex-1 pb-16 md:pb-0">
+      <main id="main-content" className="flex-1">
         <Outlet />
       </main>
       <PublicFooter />

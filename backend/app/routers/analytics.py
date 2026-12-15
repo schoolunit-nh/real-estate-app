@@ -1,20 +1,24 @@
 from collections import defaultdict
-from datetime import datetime, timedelta
-from typing import Any, Dict, List
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Literal, Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlmodel import Session, or_, select
 
 from ..config import get_settings
 from ..database import get_session
+from ..models.analytics import PropertyFunnelEvent
 from ..models.deal import Inspection, Offer, Transaction
 from ..models.kyc import AdvertiserKycSubmission
 from ..models.ops import OpsReviewCase
+from ..models.payment import Payment
 from ..models.property import Property
 from ..models.user import User
-from ..rbac import require_permission
+from ..rbac import get_optional_user, require_permission
+from ..security import new_id, utc_now
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -77,6 +81,9 @@ def get_admin_analytics(
     ops_open = session.exec(
         select(func.count(OpsReviewCase.id)).where(OpsReviewCase.status == "open")
     ).one()
+    payments_flagged = session.exec(
+        select(func.count(Payment.id)).where(Payment.reconciliation_status == "flagged")
+    ).one()
 
     # Trailing 12-month activity: listings created vs. published, and closed ledger volume.
     buckets = _month_buckets(now)
@@ -128,7 +135,8 @@ def get_admin_analytics(
             for k, v in sorted(type_rows, key=lambda pair: -int(pair[1]))
         ],
         "kyc_pending_count": int(kyc_pending or 0),
-        "ops_open_count": int(ops_open or 0),
+        "ops_open_count": int(ops_open or 0) + int(payments_flagged or 0),
+        "payments_flagged_reconciliation": int(payments_flagged or 0),
         "monthly_series": [
             {"label": MONTH_LABELS[m - 1], "year": y, "month": m, **series[(y, m)]}
             for (y, m) in buckets
@@ -189,7 +197,17 @@ def get_studio_analytics(
             1 for o in offers if o.status in {"submitted", "accepted", "payment_pending_verification"}
         ),
         "upcoming_inspections_count": sum(
-            1 for i in inspections if i.status in {"requested", "confirmed"}
+            1
+            for i in inspections
+            if i.status
+            in {
+                "pending_advertiser",
+                "requested",
+                "awaiting_payment",
+                "payment_failed",
+                "paid",
+                "confirmed",
+            }
         ),
     }
 
@@ -368,3 +386,510 @@ def get_admin_integrations(
         "app_version": settings.app_version,
         "services": services,
     }
+
+
+class FunnelEventIn(BaseModel):
+    property_id: str
+    event_type: Literal["impression", "click", "view"]
+    source: str = Field(default="feed", max_length=32)
+    session_key: Optional[str] = Field(default=None, max_length=64)
+
+
+class FunnelEventBatchIn(BaseModel):
+    events: List[FunnelEventIn] = Field(default_factory=list, max_length=50)
+
+
+@router.post("/events")
+def record_funnel_events(
+    payload: FunnelEventBatchIn,
+    current_user: Optional[User] = Depends(get_optional_user),
+    session: Session = Depends(get_session),
+) -> Dict[str, int]:
+    if not payload.events:
+        return {"recorded": 0}
+
+    prop_ids = {item.property_id for item in payload.events if item.property_id}
+    if not prop_ids:
+        return {"recorded": 0}
+
+    valid_ids = set(
+        session.exec(
+            select(Property.id).where(
+                Property.id.in_(prop_ids),
+                Property.status.in_(["published", "reserved"]),
+            )
+        ).all()
+    )
+    if not valid_ids:
+        return {"recorded": 0}
+
+    now = utc_now()
+    viewer_id = current_user.id if current_user else None
+    rows: List[PropertyFunnelEvent] = []
+    for item in payload.events[:50]:
+        if item.property_id not in valid_ids:
+            continue
+        rows.append(
+            PropertyFunnelEvent(
+                id=f"fevt-{new_id()}",
+                property_id=item.property_id,
+                event_type=item.event_type,
+                source=(item.source or "feed").strip()[:32] or "feed",
+                viewer_id=viewer_id,
+                session_key=(item.session_key or "").strip()[:64] or None,
+                created_at=now,
+            )
+        )
+
+    if rows:
+        session.add_all(rows)
+        session.commit()
+    return {"recorded": len(rows)}
+
+
+def _safe_pct(numerator: int, denominator: int) -> float:
+    if denominator <= 0:
+        return 0.0
+    return round((numerator / denominator) * 100.0, 1)
+
+
+def _delta_pct(current: int, previous: int) -> Optional[float]:
+    if previous <= 0:
+        return None
+    return round(((current - previous) / previous) * 100.0, 1)
+
+
+def _resolve_funnel_window(
+    *,
+    range_key: str,
+    start_date: Optional[str],
+    end_date: Optional[str],
+    allow_custom: bool,
+) -> tuple[str, datetime, datetime, datetime, str]:
+    now = utc_now()
+    normalized = (range_key or "30d").strip().lower()
+    preset_hours = {
+        "24h": (24, "Last 24 hours"),
+        "7d": (7 * 24, "Last 7 days"),
+        "14d": (14 * 24, "Last 14 days"),
+        "30d": (30 * 24, "Last 30 days"),
+    }
+
+    if normalized == "custom":
+        if not allow_custom:
+            raise HTTPException(
+                status_code=403,
+                detail="Custom date ranges are only available in Admin analytics.",
+            )
+        if not start_date or not end_date:
+            raise HTTPException(
+                status_code=400,
+                detail="Both start_date and end_date are required for a custom range.",
+            )
+        try:
+            parsed_start = date.fromisoformat(start_date.strip())
+            parsed_end = date.fromisoformat(end_date.strip())
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Dates must follow YYYY-MM-DD format.",
+            ) from exc
+        if parsed_end < parsed_start:
+            raise HTTPException(
+                status_code=400,
+                detail="End date must be on or after start date.",
+            )
+        if (parsed_end - parsed_start).days > 365:
+            raise HTTPException(
+                status_code=400,
+                detail="Custom date range cannot exceed 365 days.",
+            )
+        window_start = datetime(parsed_start.year, parsed_start.month, parsed_start.day, 0, 0, 0)
+        window_end = datetime(parsed_end.year, parsed_end.month, parsed_end.day, 23, 59, 59, 999999)
+        duration = window_end - window_start
+        prev_start = window_start - duration - timedelta(microseconds=1)
+        range_label = f"{parsed_start.strftime('%d %b %Y')} - {parsed_end.strftime('%d %b %Y')}"
+        return ("custom", window_start, window_end, prev_start, range_label)
+
+    if normalized not in preset_hours:
+        raise HTTPException(
+            status_code=400,
+            detail="Range must be one of 24h, 7d, 14d, 30d, or custom.",
+        )
+
+    hours, label = preset_hours[normalized]
+    delta = timedelta(hours=hours)
+    window_end = now
+    window_start = now - delta
+    prev_start = window_start - delta
+    return (normalized, window_start, window_end, prev_start, label)
+
+
+def _build_buckets(
+    window_start: datetime,
+    window_end: datetime,
+    range_key: str,
+) -> tuple[List[Dict[str, Any]], Any]:
+    span_hours = (window_end - window_start).total_seconds() / 3600.0
+    if range_key == "24h" or span_hours <= 36.0:
+        bucket_step = timedelta(hours=2)
+        buckets: List[Dict[str, Any]] = []
+        cursor = window_start
+        while cursor < window_end:
+            b_end = min(window_end, cursor + bucket_step)
+            buckets.append(
+                {
+                    "label": cursor.strftime("%H:00"),
+                    "start": cursor,
+                    "end": b_end,
+                    "impressions": 0,
+                    "clicks": 0,
+                    "views": 0,
+                    "inspections": 0,
+                    "offers": 0,
+                    "conversions": 0,
+                }
+            )
+            cursor = cursor + bucket_step
+        if not buckets:
+            buckets.append(
+                {
+                    "label": window_start.strftime("%H:00"),
+                    "start": window_start,
+                    "end": window_end,
+                    "impressions": 0,
+                    "clicks": 0,
+                    "views": 0,
+                    "inspections": 0,
+                    "offers": 0,
+                    "conversions": 0,
+                }
+            )
+
+        def locate_2h(dt: datetime) -> int:
+            idx = int((dt - window_start).total_seconds() // 7200)
+            return max(0, min(len(buckets) - 1, idx))
+
+        return buckets, locate_2h
+
+    total_days = (window_end.date() - window_start.date()).days + 1
+    step_days = 1 if total_days <= 31 else 7
+    start_day = datetime(window_start.year, window_start.month, window_start.day)
+    end_day = datetime(window_end.year, window_end.month, window_end.day, 23, 59, 59, 999999)
+    buckets = []
+    cursor = start_day
+    while cursor <= end_day:
+        next_cursor = cursor + timedelta(days=step_days)
+        buckets.append(
+            {
+                "label": cursor.strftime("%d %b"),
+                "start": cursor,
+                "end": next_cursor,
+                "impressions": 0,
+                "clicks": 0,
+                "views": 0,
+                "inspections": 0,
+                "offers": 0,
+                "conversions": 0,
+            }
+        )
+        cursor = next_cursor
+
+    def locate_day(dt: datetime) -> int:
+        idx = int((dt - start_day).days // step_days)
+        return max(0, min(len(buckets) - 1, idx))
+
+    return buckets, locate_day
+
+
+def _compute_funnel(
+    session: Session,
+    *,
+    scope: str,
+    scoped_property_ids: Optional[List[str]],
+    range_key: str,
+    start_date: Optional[str],
+    end_date: Optional[str],
+    listing_type: Optional[str],
+    allow_custom: bool,
+) -> Dict[str, Any]:
+    resolved_range, window_start, window_end, prev_start, range_label = _resolve_funnel_window(
+        range_key=range_key,
+        start_date=start_date,
+        end_date=end_date,
+        allow_custom=allow_custom,
+    )
+
+    prop_stmt = select(Property)
+    if scoped_property_ids is not None:
+        if not scoped_property_ids:
+            target_props: List[Property] = []
+        else:
+            prop_stmt = prop_stmt.where(Property.id.in_(scoped_property_ids))
+            if listing_type:
+                prop_stmt = prop_stmt.where(Property.listing_type == listing_type)
+            target_props = session.exec(prop_stmt).all()
+    else:
+        if listing_type:
+            prop_stmt = prop_stmt.where(Property.listing_type == listing_type)
+        target_props = session.exec(prop_stmt).all()
+
+    prop_map: Dict[str, Property] = {p.id: p for p in target_props}
+    target_ids = list(prop_map.keys())
+    buckets, locate_bucket = _build_buckets(window_start, window_end, resolved_range)
+
+    curr = {
+        "impressions": 0,
+        "clicks": 0,
+        "views": 0,
+        "inspections": 0,
+        "offers": 0,
+        "closed_deals": 0,
+        "closed_volume_ngn": 0,
+    }
+    prev = {
+        "impressions": 0,
+        "clicks": 0,
+        "views": 0,
+        "inspections": 0,
+        "offers": 0,
+    }
+    by_prop: Dict[str, Dict[str, int]] = defaultdict(
+        lambda: {"impressions": 0, "clicks": 0, "views": 0, "inspections": 0, "offers": 0}
+    )
+
+    if target_ids:
+        events = session.exec(
+            select(PropertyFunnelEvent).where(
+                PropertyFunnelEvent.property_id.in_(target_ids),
+                PropertyFunnelEvent.created_at >= prev_start,
+                PropertyFunnelEvent.created_at <= window_end,
+            )
+        ).all()
+        for evt in events:
+            in_current = window_start <= evt.created_at <= window_end
+            in_prev = prev_start <= evt.created_at < window_start
+            if evt.event_type == "impression":
+                if in_current:
+                    curr["impressions"] += 1
+                    by_prop[evt.property_id]["impressions"] += 1
+                    buckets[locate_bucket(evt.created_at)]["impressions"] += 1
+                elif in_prev:
+                    prev["impressions"] += 1
+            elif evt.event_type == "click":
+                if in_current:
+                    curr["clicks"] += 1
+                    by_prop[evt.property_id]["clicks"] += 1
+                    buckets[locate_bucket(evt.created_at)]["clicks"] += 1
+                elif in_prev:
+                    prev["clicks"] += 1
+            elif evt.event_type == "view":
+                if in_current:
+                    curr["views"] += 1
+                    by_prop[evt.property_id]["views"] += 1
+                    buckets[locate_bucket(evt.created_at)]["views"] += 1
+                elif in_prev:
+                    prev["views"] += 1
+
+        insp_rows = session.exec(
+            select(Inspection.property_id, Inspection.created_at).where(
+                Inspection.property_id.in_(target_ids),
+                Inspection.created_at >= prev_start,
+                Inspection.created_at <= window_end,
+            )
+        ).all()
+        for pid, created_at in insp_rows:
+            if window_start <= created_at <= window_end:
+                curr["inspections"] += 1
+                by_prop[pid]["inspections"] += 1
+                b_idx = locate_bucket(created_at)
+                buckets[b_idx]["inspections"] += 1
+                buckets[b_idx]["conversions"] += 1
+            elif prev_start <= created_at < window_start:
+                prev["inspections"] += 1
+
+        offer_rows = session.exec(
+            select(Offer.property_id, Offer.created_at).where(
+                Offer.property_id.in_(target_ids),
+                Offer.created_at >= prev_start,
+                Offer.created_at <= window_end,
+            )
+        ).all()
+        for pid, created_at in offer_rows:
+            if window_start <= created_at <= window_end:
+                curr["offers"] += 1
+                by_prop[pid]["offers"] += 1
+                b_idx = locate_bucket(created_at)
+                buckets[b_idx]["offers"] += 1
+                buckets[b_idx]["conversions"] += 1
+            elif prev_start <= created_at < window_start:
+                prev["offers"] += 1
+
+        txn_rows = session.exec(
+            select(Transaction.total_paid_ngn).where(
+                Transaction.property_id.in_(target_ids),
+                Transaction.closed_at >= window_start,
+                Transaction.closed_at <= window_end,
+            )
+        ).all()
+        curr["closed_deals"] = len(txn_rows)
+        curr["closed_volume_ngn"] = sum(int(val or 0) for val in txn_rows)
+
+    conversions = curr["inspections"] + curr["offers"]
+    prev_conversions = prev["inspections"] + prev["offers"]
+
+    top_rows: List[Dict[str, Any]] = []
+    for pid, prop in prop_map.items():
+        stats = by_prop.get(pid)
+        if not stats:
+            continue
+        p_conv = stats["inspections"] + stats["offers"]
+        if (
+            stats["impressions"] == 0
+            and stats["clicks"] == 0
+            and stats["views"] == 0
+            and p_conv == 0
+        ):
+            continue
+        top_rows.append(
+            {
+                "property_id": prop.id,
+                "slug": prop.slug,
+                "title": prop.title,
+                "area": prop.area,
+                "state": prop.state,
+                "listing_type": prop.listing_type,
+                "price_ngn": prop.price_ngn,
+                "impressions": stats["impressions"],
+                "clicks": stats["clicks"],
+                "views": stats["views"],
+                "inspections": stats["inspections"],
+                "offers": stats["offers"],
+                "conversions": p_conv,
+                "ctr_pct": _safe_pct(stats["clicks"], stats["impressions"]),
+                "conversion_rate_pct": _safe_pct(p_conv, stats["views"]),
+            }
+        )
+    top_rows.sort(
+        key=lambda r: (r["conversions"], r["views"], r["clicks"], r["impressions"]),
+        reverse=True,
+    )
+
+    return {
+        "scope": scope,
+        "range": resolved_range,
+        "range_label": range_label,
+        "start_date": window_start.strftime("%Y-%m-%d"),
+        "end_date": window_end.strftime("%Y-%m-%d"),
+        "listing_type": listing_type or "all",
+        "stages": {
+            "impressions": {
+                "count": curr["impressions"],
+                "previous_count": prev["impressions"],
+                "delta_pct": _delta_pct(curr["impressions"], prev["impressions"]),
+            },
+            "clicks": {
+                "count": curr["clicks"],
+                "previous_count": prev["clicks"],
+                "delta_pct": _delta_pct(curr["clicks"], prev["clicks"]),
+            },
+            "views": {
+                "count": curr["views"],
+                "previous_count": prev["views"],
+                "delta_pct": _delta_pct(curr["views"], prev["views"]),
+            },
+            "inspections": {
+                "count": curr["inspections"],
+                "previous_count": prev["inspections"],
+                "delta_pct": _delta_pct(curr["inspections"], prev["inspections"]),
+            },
+            "offers": {
+                "count": curr["offers"],
+                "previous_count": prev["offers"],
+                "delta_pct": _delta_pct(curr["offers"], prev["offers"]),
+            },
+            "conversions": {
+                "count": conversions,
+                "previous_count": prev_conversions,
+                "delta_pct": _delta_pct(conversions, prev_conversions),
+            },
+            "closed_deals": curr["closed_deals"],
+            "closed_volume_ngn": curr["closed_volume_ngn"],
+        },
+        "rates": {
+            "ctr_pct": _safe_pct(curr["clicks"], curr["impressions"]),
+            "click_to_view_pct": _safe_pct(curr["views"], curr["clicks"]),
+            "view_to_conversion_pct": _safe_pct(conversions, curr["views"]),
+            "overall_conversion_pct": _safe_pct(conversions, curr["impressions"]),
+            "inspection_share_pct": _safe_pct(curr["inspections"], conversions),
+            "offer_share_pct": _safe_pct(curr["offers"], conversions),
+        },
+        "series": [
+            {
+                "label": b["label"],
+                "impressions": b["impressions"],
+                "clicks": b["clicks"],
+                "views": b["views"],
+                "inspections": b["inspections"],
+                "offers": b["offers"],
+                "conversions": b["conversions"],
+            }
+            for b in buckets
+        ],
+        "top_properties": top_rows[:12],
+    }
+
+
+@router.get("/funnel/admin")
+def get_admin_sales_funnel(
+    range: str = Query(default="30d"),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    listing_type: Optional[str] = Query(default=None),
+    _: User = Depends(require_permission("dashboard.admin")),
+    session: Session = Depends(get_session),
+) -> Dict[str, Any]:
+    return _compute_funnel(
+        session,
+        scope="admin",
+        scoped_property_ids=None,
+        range_key=range,
+        start_date=start_date,
+        end_date=end_date,
+        listing_type=listing_type or None,
+        allow_custom=True,
+    )
+
+
+@router.get("/funnel/studio")
+def get_studio_sales_funnel(
+    range: str = Query(default="30d"),
+    listing_type: Optional[str] = Query(default=None),
+    user: User = Depends(require_permission("dashboard.uploader")),
+    session: Session = Depends(get_session),
+) -> Dict[str, Any]:
+    scoped_ids = session.exec(
+        select(Property.id).where(
+            or_(
+                Property.created_by_id == user.id,
+                (
+                    (Property.landlord_id == user.id)
+                    & Property.landlord_link_status.in_(["approved", "none"])
+                ),
+                (
+                    (Property.agent_id == user.id)
+                    & Property.agent_link_status.in_(["approved", "none"])
+                ),
+            )
+        )
+    ).all()
+    return _compute_funnel(
+        session,
+        scope="studio",
+        scoped_property_ids=list(scoped_ids),
+        range_key=range,
+        start_date=None,
+        end_date=None,
+        listing_type=listing_type or None,
+        allow_custom=False,
+    )

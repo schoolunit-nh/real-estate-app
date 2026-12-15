@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ClipboardCheck } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Combobox, EmptyState, GlassBentoCard, PageHeader, StatusPill, type ComboboxOption } from "../../components/ui";
 import { ReviewInspectorPane } from "../../features/admin";
 import { propertiesApi } from "../../lib/api";
@@ -63,9 +64,29 @@ export function AdminReviewQueuePage() {
 
       {items.length === 0 ? (
         <EmptyState
-          icon={<ClipboardCheck size={22} />}
+          variant="queue"
           title="Queue clear"
           description={`There are currently no properties in '${queueStatus.replace("_", " ")}' status.`}
+          action={
+            queueStatus !== "pending_review" ? (
+              <button
+                type="button"
+                onClick={() => setQueueStatus("pending_review")}
+                className="btn-primary px-4 py-2 text-xs"
+              >
+                Check Pending Review
+              </button>
+            ) : (
+              <Link to="/admin/properties" className="btn-primary px-4 py-2 text-xs">
+                View All Properties
+              </Link>
+            )
+          }
+          secondaryAction={
+            <Link to="/admin" className="btn-tertiary px-4 py-2 text-xs">
+              Admin Overview
+            </Link>
+          }
         />
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">

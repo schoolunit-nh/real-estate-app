@@ -85,7 +85,7 @@ export function HeroSearchBar() {
 
   function handleNearMe() {
     if (!navigator.geolocation) {
-      setNearMeNote("Location is unavailable in this browser - pick a popular area below.");
+      setNearMeNote("Location is unavailable in this browser. Pick an area below.");
       return;
     }
     setLocating(true);
@@ -98,9 +98,9 @@ export function HeroSearchBar() {
             setSelectedState(res.match.state);
             setSelectedArea(res.match.area);
             setLocationOverride({ area: res.match.area, state: res.match.state });
-            setNearMeNote(`Nearest listed area: ${res.match.area}, ${res.match.state}`);
+            setNearMeNote(`Nearest area: ${res.match.area}, ${res.match.state}`);
           } else {
-            setNearMeNote("Could not match a nearby area - pick one below.");
+            setNearMeNote("Could not match a nearby area. Pick one below.");
           }
         } catch {
           setNearMeNote("Could not resolve nearby area right now.");
@@ -110,7 +110,7 @@ export function HeroSearchBar() {
       },
       () => {
         setLocating(false);
-        setNearMeNote("Location permission declined - pick an area from our list.");
+        setNearMeNote("Location permission declined. Pick an area below.");
       },
       { timeout: 6000 },
     );
@@ -141,134 +141,175 @@ export function HeroSearchBar() {
   }
 
   return (
-    <form onSubmit={handleSearch} className="w-full max-w-5xl">
-      <div className="mb-2 inline-flex flex-wrap gap-1 rounded-2xl border border-white/25 bg-black/55 p-1 backdrop-blur-md">
-        {TABS.map((tab) => (
-          <button
-            key={tab.value}
-            type="button"
-            onClick={() => {
-              setListingType(tab.value);
-              setMaxPrice("");
-            }}
-            className={cn(
-              "rounded-xl px-3.5 py-1.5 text-xs font-medium transition-colors",
-              listingType === tab.value
-                ? "bg-white text-ink shadow-xs"
-                : "text-white/85 hover:text-white",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
+    <form onSubmit={handleSearch} className="w-full max-w-4xl text-left">
+      {/* Compact Airbnb-style mobile search pill */}
       {!mobileExpanded && (
-        <div className="flex items-center gap-2 rounded-full border border-line bg-white/95 py-2 pr-2 pl-4 shadow-xl backdrop-blur-xl sm:hidden">
+        <div className="flex items-center gap-2 rounded-full border border-line bg-white py-2 pr-2 pl-5 shadow-(--shadow-elevated) sm:hidden">
           <button
             type="button"
             onClick={() => setMobileExpanded(true)}
-            className="min-w-0 flex-1 text-left"
+            className="min-w-0 flex-1 py-1 text-left"
           >
             <span className="block truncate text-sm font-semibold text-ink">{whereSummary}</span>
-            <span className="block truncate text-[11px] text-ink-muted">
-              {typeSummary} · {budgetSummary}
+            <span className="block truncate text-xs text-ink-muted">
+              {TABS.find((t) => t.value === listingType)?.label} · {typeSummary} · {budgetSummary}
             </span>
           </button>
           <button
             type="submit"
             aria-label="Search properties"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-white transition-colors hover:bg-brand-hover"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white transition-colors hover:bg-brand-hover"
           >
-            <Search size={16} />
+            <Search size={17} />
           </button>
         </div>
       )}
 
+      {/* Centered category switcher */}
+      <div className={cn("mb-3 justify-center", mobileExpanded ? "hidden sm:flex" : "hidden sm:flex")}>
+        <div
+          className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/95 p-1 shadow-xs backdrop-blur-xs"
+          role="tablist"
+          aria-label="Listing category"
+        >
+          {TABS.map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={listingType === tab.value}
+              onClick={() => {
+                setListingType(tab.value);
+                setMaxPrice("");
+              }}
+              className={cn(
+                "min-h-9 rounded-full px-4 py-1.5 text-xs font-semibold transition-all duration-150",
+                listingType === tab.value
+                  ? "bg-brand text-white shadow-xs"
+                  : "text-ink-muted hover:bg-white hover:text-ink",
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Unified desktop pill + expanded mobile filter card */}
       <div
         className={cn(
-          "gap-3 rounded-3xl border border-line bg-white/95 p-4 shadow-xl backdrop-blur-xl sm:grid sm:grid-cols-2 lg:grid-cols-12",
-          mobileExpanded ? "grid" : "hidden",
+          "overflow-visible border border-line bg-white shadow-(--shadow-elevated)",
+          mobileExpanded
+            ? "rounded-3xl block sm:rounded-full"
+            : "hidden rounded-full sm:block",
         )}
       >
-        <div className="flex items-center justify-between border-b border-line/70 pb-2 sm:hidden">
-          <span className="text-xs font-semibold text-ink">Search Properties</span>
+        {/* Mobile header & category pills */}
+        <div className="flex items-center justify-between gap-2 rounded-t-3xl border-b border-line bg-stone/70 px-4 py-2.5 sm:hidden">
+          <div
+            className="no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto"
+            role="tablist"
+            aria-label="Listing category mobile"
+          >
+            {TABS.map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={listingType === tab.value}
+                onClick={() => {
+                  setListingType(tab.value);
+                  setMaxPrice("");
+                }}
+                className={cn(
+                  "min-h-9 shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                  listingType === tab.value
+                    ? "bg-brand text-white"
+                    : "text-ink-muted hover:bg-white hover:text-ink",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => setMobileExpanded(false)}
             aria-label="Collapse search bar"
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-line text-ink-muted hover:bg-stone hover:text-ink"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white text-ink-muted hover:text-ink"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
 
-        <div className="lg:col-span-5">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-            Where
-          </span>
-          <UnifiedWhereInput
-            state={selectedState}
-            area={selectedArea}
-            placeLabel={selectedGeo.place_label}
-            onSelect={(loc) => {
-              setSelectedState(loc.state);
-              setSelectedArea(loc.area);
-              setSelectedGeo({
-                lat: loc.lat,
-                lng: loc.lng,
-                radius_km: loc.radius_km,
-                place_label: loc.place_label,
-              });
-            }}
-          />
-        </div>
+        {/* Floating segmented search bar */}
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-center lg:gap-0 lg:divide-x lg:divide-line lg:p-2 lg:pl-3">
+          <div className="lg:col-span-5 lg:pr-3">
+            <span className="mb-1 block px-1 text-[11px] font-semibold text-ink-muted sm:hidden">
+              Where
+            </span>
+            <UnifiedWhereInput
+              state={selectedState}
+              area={selectedArea}
+              placeLabel={selectedGeo.place_label}
+              onSelect={(loc) => {
+                setSelectedState(loc.state);
+                setSelectedArea(loc.area);
+                setSelectedGeo({
+                  lat: loc.lat,
+                  lng: loc.lng,
+                  radius_km: loc.radius_km,
+                  place_label: loc.place_label,
+                });
+              }}
+            />
+          </div>
 
-        <div className="lg:col-span-3">
-          <Combobox
-            label="Property Type"
-            options={propertyTypeOptions}
-            value={propertyType}
-            onChange={setPropertyType}
-            placeholder="Any type"
-            searchPlaceholder="Search type..."
-            variant="minimal"
-          />
-        </div>
+          <div className="lg:col-span-3 lg:px-3">
+            <Combobox
+              label="Type"
+              options={propertyTypeOptions}
+              value={propertyType}
+              onChange={setPropertyType}
+              placeholder="Any type"
+              searchPlaceholder="Search type..."
+              variant="minimal"
+            />
+          </div>
 
-        <div className="lg:col-span-2">
-          <Combobox
-            label="Max Budget (₦)"
-            options={priceOptions}
-            value={maxPrice}
-            onChange={setMaxPrice}
-            placeholder="Any budget"
-            searchPlaceholder="Search budget..."
-            variant="minimal"
-          />
-        </div>
+          <div className="lg:col-span-2 lg:px-3">
+            <Combobox
+              label="Max budget"
+              options={priceOptions}
+              value={maxPrice}
+              onChange={setMaxPrice}
+              placeholder="Any budget"
+              searchPlaceholder="Search budget..."
+              variant="minimal"
+            />
+          </div>
 
-        <div className="flex items-end lg:col-span-2">
-          <button
-            type="submit"
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-5 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
-          >
-            <Search size={15} /> Search
-          </button>
+          <div className="lg:col-span-2 lg:pl-3">
+            <button
+              type="submit"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
+            >
+              <Search size={15} /> Search
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Popular areas & optional Near Me */}
-      <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
+      {/* High-contrast daylight quick destination pills */}
+      <div className="mt-3.5 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:justify-center sm:overflow-visible sm:pb-0">
         <button
           type="button"
           onClick={handleNearMe}
           disabled={locating}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/30 bg-black/55 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-black/75 disabled:opacity-60"
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-white/95 px-3.5 py-1.5 text-xs font-medium text-ink shadow-xs transition-colors hover:border-line-strong hover:bg-stone disabled:opacity-60"
         >
-          <LocateFixed size={12} /> {locating ? "Finding nearby..." : "Near me"}
+          <LocateFixed size={13} className="text-brand" /> {locating ? "Finding nearby..." : "Near me"}
         </button>
-        <span className="shrink-0 text-[11px] font-medium text-white/80">Popular:</span>
         {popularAreas.slice(0, 5).map((item) => (
           <button
             key={item.area}
@@ -283,13 +324,13 @@ export function HeroSearchBar() {
                 `/properties?listing_type=${encodeURIComponent(listingType)}&state=${encodeURIComponent(item.state)}&area=${encodeURIComponent(item.area)}`,
               );
             }}
-            className="shrink-0 rounded-full border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md transition-colors hover:bg-white/25"
+            className="min-h-9 shrink-0 rounded-full border border-line bg-white/95 px-3.5 py-1.5 text-xs font-medium text-ink-muted shadow-xs transition-colors hover:border-line-strong hover:bg-stone hover:text-ink"
           >
             {item.area}
           </button>
         ))}
         {nearMeNote && (
-          <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-ink">
+          <span className="rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium text-ink shadow-xs">
             {nearMeNote}
           </span>
         )}

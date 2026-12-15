@@ -28,7 +28,7 @@ def _closed_property_status(deal_type: str) -> str:
 def _decline_competing_offers(session: Session, prop_id: str, winning_offer_id: str | None, now) -> None:
     stmt = select(Offer).where(
         Offer.property_id == prop_id,
-        Offer.status.in_(["submitted", "accepted", "payment_pending_verification"]),
+        Offer.status.in_(["submitted", "countered", "accepted", "payment_pending_verification"]),
     )
     if winning_offer_id:
         stmt = stmt.where(Offer.id != winning_offer_id)
@@ -129,6 +129,7 @@ def confirm_offer_to_transaction(
         total_paid_ngn=total_paid,
         payment_method=payload.payment_method,
         payment_reference=payload.payment_reference or offer.payment_reference_note or "VERIFIED-OFFLINE",
+        proof_url=offer.proof_url,
         notes=payload.notes or offer.message,
         closed_at=now,
     )
@@ -206,8 +207,9 @@ def create_direct_transaction(
         total_paid_ngn=total_paid,
         payment_method=payload.payment_method,
         payment_reference=payload.payment_reference or "DIRECT-ADMIN-LOG",
+        proof_url=payload.proof_url,
         notes=payload.notes,
-        closed_at=now,
+        closed_at=payload.closed_at or now,
     )
     prop.status = _closed_property_status(payload.transaction_type)
     prop.updated_at = now

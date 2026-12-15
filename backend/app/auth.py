@@ -15,7 +15,9 @@ from .rbac import (
 from .services.phone import normalize_phone
 from .schemas.auth import (
     AuthResponse,
+    ChangePasswordRequest,
     LoginRequest,
+    ProfileUpdateRequest,
     RbacConfigResponse,
     RbacPermissionMeta,
     RbacRoleMeta,
@@ -40,6 +42,11 @@ def to_user_public(user: User) -> UserPublic:
         bio=user.bio,
         is_active=user.is_active,
         is_suspended=user.is_suspended,
+        notify_email=bool(getattr(user, "notify_email", True)),
+        notify_push=bool(getattr(user, "notify_push", True)),
+        notify_deals=bool(getattr(user, "notify_deals", True)),
+        notify_inspections=bool(getattr(user, "notify_inspections", True)),
+        notify_marketing=bool(getattr(user, "notify_marketing", False)),
         created_at=user.created_at,
         permissions=get_role_permissions(user.role),
         home_route=get_home_route(user.role),
@@ -112,6 +119,58 @@ def login(payload: LoginRequest, session: Session = Depends(get_session)):
 @router.get("/me", response_model=UserPublic)
 def me(current: User = Depends(get_current_user)):
     return to_user_public(current)
+
+
+@router.patch("/me", response_model=UserPublic)
+def update_my_profile(
+    payload: ProfileUpdateRequest,
+    current: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    if payload.name is not None:
+        clean_name = payload.name.strip()
+        if not clean_name:
+            raise HTTPException(status_code=400, detail="Full name cannot be empty")
+        current.name = clean_name
+    if payload.phone is not None:
+        try:
+            phone = normalize_phone(payload.phone)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if current.role in {"landlord", "agent"} and not phone:
+            raise HTTPException(status_code=400, detail="A phone number is required for landlords and agents")
+        current.phone = phone
+    if payload.bio is not None:
+        current.bio = payload.bio.strip()[:1000]
+    if payload.agency_name is not None and current.role in {"agent", "landlord", "admin"}:
+        current.agency_name = payload.agency_name.strip() or None
+    if payload.avatar_url is not None:
+        cleaned_avatar = payload.avatar_url.strip()
+        if cleaned_avatar and not (cleaned_avatar.startswith("/uploads/") or cleaned_avatar.startswith("https://")):
+            raise HTTPException(status_code=400, detail="Invalid avatar URL")
+        current.avatar_url = cleaned_avatar or None
+    session.add(current)
+    session.commit()
+    session.refresh(current)
+    return to_user_public(current)
+
+
+@router.post("/change-password", status_code=204)
+def change_password(
+    payload: ChangePasswordRequest,
+    current: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    if not verify_password(payload.current_password, current.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    if len(payload.new_password) < 6:
+        raise HTTPException(status_code=400, detail="New password must be at least 6 characters")
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=400, detail="New password must be different from your current password")
+    current.password_hash = hash_password(payload.new_password)
+    session.add(current)
+    session.commit()
+    return None
 
 
 @router.post("/logout", status_code=204)

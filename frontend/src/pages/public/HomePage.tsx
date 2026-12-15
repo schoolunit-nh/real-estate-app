@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-// import { RefreshCw, WifiOff } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  // AboutSection,
   CityBentoGrid,
   HeroSection,
   PropertyCard,
@@ -41,12 +39,9 @@ export function HomePage() {
   const [latest, setLatest] = useState<Property[]>([]);
   const [intentTab, setIntentTab] = useState("all");
   const [initialLoading, setInitialLoading] = useState(true);
-  const [_offlineBanner, setOfflineBanner] = useState(false);
-  const [_retrying, setRetrying] = useState(false);
 
   const loadHome = useCallback(
     async (overrideLoc?: { area?: string; state?: string }) => {
-      setRetrying(true);
       try {
         const hint = overrideLoc ?? getPrimaryLocationHint();
         const [recData, allRows] = await Promise.all([
@@ -56,15 +51,12 @@ export function HomePage() {
         setRecs(recData);
         setLatest(allRows);
         cachePropertiesSnapshot("home", allRows.slice(0, 12));
-        setOfflineBanner(false);
       } catch {
         const cached = readListingsCache<Property[]>("home");
         if (cached?.data?.length) {
           setLatest(cached.data);
         }
-        setOfflineBanner(true);
       } finally {
-        setRetrying(false);
         setInitialLoading(false);
       }
     },
@@ -123,26 +115,6 @@ export function HomePage() {
 
   return (
     <div>
-      {/* {offlineBanner && (
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
-            <span className="flex items-center gap-2 font-medium">
-              <WifiOff size={14} />
-              Offline or slow connection - showing cached listings where available.
-            </span>
-            <button
-              type="button"
-              onClick={() => void loadHome()}
-              disabled={retrying}
-              className="inline-flex items-center gap-1.5 rounded-full bg-amber-900 px-3 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-60"
-            >
-              <RefreshCw size={12} className={retrying ? "animate-spin" : ""} />
-              {retrying ? "Retrying..." : "Retry"}
-            </button>
-          </div>
-        </div>
-      )} */}
-
       <HeroSection />
 
       {recs && (
@@ -168,17 +140,17 @@ export function HomePage() {
               Browse available properties by how you plan to move or invest.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
             {INTENT_TABS.map((t) => (
               <button
                 key={t.key}
                 type="button"
                 onClick={() => setIntentTab(t.key)}
                 className={cn(
-                  "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+                  "min-h-10 shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition-colors",
                   intentTab === t.key
                     ? "border-brand bg-brand text-white"
-                    : "border-line bg-white text-ink-muted hover:text-ink",
+                    : "border-line bg-white text-ink-muted hover:border-line-strong hover:text-ink",
                 )}
               >
                 {t.label}
@@ -190,7 +162,7 @@ export function HomePage() {
                   ? "/properties"
                   : `/properties?listing_type=${encodeURIComponent(intentTab)}`
               }
-              className="rounded-full border border-line px-4 py-1.5 text-xs font-medium text-ink hover:bg-stone"
+              className="inline-flex min-h-10 shrink-0 whitespace-nowrap items-center rounded-full border border-line px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-stone"
             >
               View All
             </Link>
@@ -200,7 +172,7 @@ export function HomePage() {
         {initialLoading && latest.length === 0 ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="skeleton-shimmer h-80 rounded-3xl" />
+              <div key={n} className="skeleton-shimmer aspect-[4/3] rounded-2xl" />
             ))}
           </div>
         ) : (
@@ -217,8 +189,6 @@ export function HomePage() {
       </section>
 
       <ServicesAccordion />
-
-      {/* <AboutSection /> */}
     </div>
   );
 }

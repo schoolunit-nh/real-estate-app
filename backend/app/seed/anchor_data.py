@@ -751,9 +751,11 @@ def seed_anchor_data(session: Session, now: datetime) -> Dict[str, int]:
             host_id="u-agent-2",
             scheduled_at=now + timedelta(days=3, hours=15),
             mode="video_call",
-            status="requested",
+            status="pending_advertiser",
+            response_deadline=now + timedelta(hours=16),
             notes="Requesting live walkthrough of guest chalet and solar system.",
             created_at=now - timedelta(hours=8),
+            updated_at=now - timedelta(hours=8),
         ),
     ]
     for insp in inspections:

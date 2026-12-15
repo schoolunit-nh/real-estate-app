@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session, or_, select
 
 from ..database import get_session
+from ..models.analytics import PropertyFunnelEvent
 from ..models.chat import InquiryThread
 from ..models.customer_features import SavedProperty, SearchAlert, UserSearchHistory
 from ..models.deal import Inspection, Offer, Transaction
@@ -16,10 +17,12 @@ from ..models.user import User
 from ..rbac import get_optional_user, has_permission, require_permission
 from ..schemas.property import (
     ActiveMarketRead,
+    AgentLinkDecisionRequest,
     AreaSuggestion,
     ClosestOptionsBundle,
     HigherPriceOption,
     InferredLocation,
+    LandlordLinkDecisionRequest,
     NearbyAreaOption,
     PropertyCreate,
     PropertyDetailRead,
@@ -33,7 +36,7 @@ from ..schemas.property import (
     RelaxedFilterOption,
     TypicalPriceRange,
 )
-from ..security import new_id
+from ..security import new_id, utc_now
 from ..services.hydrators import hydrate_properties, hydrate_property_detail, load_users_map
 from ..services.nigeria_locations import (
     AREA_COORDINATES,
@@ -48,6 +51,9 @@ from ..services.nigeria_locations import (
 )
 from ..services.property_pipeline import (
     create_property_draft,
+    extend_property_draft,
+    respond_to_agent_link,
+    respond_to_landlord_link,
     restore_property,
     review_property,
     submit_property_for_review,
@@ -541,14 +547,46 @@ def list_my_properties(
     stmt = select(Property).where(
         or_(
             Property.created_by_id == user.id,
-            Property.landlord_id == user.id,
-            Property.agent_id == user.id,
+            (Property.agent_id == user.id) & (Property.agent_link_status.in_(["approved", "none"])),
+            (Property.landlord_id == user.id) & (Property.landlord_link_status.in_(["approved", "none"])),
         )
     )
     if status:
         stmt = stmt.where(Property.status == status)
     stmt = stmt.order_by(Property.updated_at.desc()).offset(offset).limit(limit)
-    return hydrate_properties(session, session.exec(stmt).all())
+    return hydrate_properties(session, session.exec(stmt).all(), include_internal=True)
+
+
+@router.get("/landlord-requests/incoming", response_model=List[PropertyRead])
+def list_incoming_landlord_links(
+    user: User = Depends(require_permission("dashboard.uploader")),
+    session: Session = Depends(get_session),
+):
+    stmt = (
+        select(Property)
+        .where(
+            Property.landlord_id == user.id,
+            Property.landlord_link_status == "pending_approval",
+        )
+        .order_by(Property.updated_at.desc())
+    )
+    return hydrate_properties(session, session.exec(stmt).all(), include_internal=True)
+
+
+@router.get("/agent-requests/incoming", response_model=List[PropertyRead])
+def list_incoming_agent_links(
+    user: User = Depends(require_permission("dashboard.uploader")),
+    session: Session = Depends(get_session),
+):
+    stmt = (
+        select(Property)
+        .where(
+            Property.agent_id == user.id,
+            Property.agent_link_status == "pending_approval",
+        )
+        .order_by(Property.updated_at.desc())
+    )
+    return hydrate_properties(session, session.exec(stmt).all(), include_internal=True)
 
 
 @router.get("/admin/all", response_model=List[PropertyRead])
@@ -572,7 +610,7 @@ def list_all_properties_admin(
             or_(Property.title.ilike(pattern), Property.area.ilike(pattern), Property.city.ilike(pattern))
         )
     stmt = stmt.order_by(Property.updated_at.desc()).offset(offset).limit(limit)
-    return hydrate_properties(session, session.exec(stmt).all())
+    return hydrate_properties(session, session.exec(stmt).all(), include_internal=True)
 
 
 @router.get("/admin/review-queue", response_model=List[PropertyDetailRead])
@@ -581,7 +619,14 @@ def list_review_queue(
     _: User = Depends(require_permission("properties.review")),
     session: Session = Depends(get_session),
 ):
-    stmt = select(Property).where(Property.status == status).order_by(Property.submitted_at.asc())
+    if status == "pending_review":
+        stmt = (
+            select(Property)
+            .where(or_(Property.status == "pending_review", Property.has_pending_edit == True))  # noqa: E712
+            .order_by(Property.submitted_at.asc(), Property.updated_at.asc())
+        )
+    else:
+        stmt = select(Property).where(Property.status == status).order_by(Property.submitted_at.asc())
     props = session.exec(stmt).all()
     return [hydrate_property_detail(session, p) for p in props]
 
@@ -859,6 +904,16 @@ def get_property_detail(
     if increment_view and prop.status in {"published", "reserved"}:
         prop.views_count += 1
         session.add(prop)
+        session.add(
+            PropertyFunnelEvent(
+                id=f"fevt-{new_id()}",
+                property_id=prop.id,
+                event_type="view",
+                source="detail",
+                viewer_id=current_user.id if current_user else None,
+                created_at=utc_now(),
+            )
+        )
         session.commit()
         session.refresh(prop)
     return hydrate_property_detail(
@@ -903,6 +958,47 @@ def submit_property(
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
     updated = submit_property_for_review(session, user, prop)
+    return hydrate_property_detail(session, updated)
+
+
+@router.post("/{property_id}/extend-draft", response_model=PropertyDetailRead)
+def extend_draft_endpoint(
+    property_id: str,
+    user: User = Depends(require_permission("properties.edit_own")),
+    session: Session = Depends(get_session),
+):
+    prop = session.get(Property, property_id)
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    updated = extend_property_draft(session, user, prop)
+    return hydrate_property_detail(session, updated)
+
+
+@router.post("/{property_id}/landlord-link/respond", response_model=PropertyDetailRead)
+def respond_landlord_link_endpoint(
+    property_id: str,
+    payload: LandlordLinkDecisionRequest,
+    user: User = Depends(require_permission("dashboard.uploader")),
+    session: Session = Depends(get_session),
+):
+    prop = session.get(Property, property_id)
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    updated = respond_to_landlord_link(session, user, prop, payload)
+    return hydrate_property_detail(session, updated)
+
+
+@router.post("/{property_id}/agent-link/respond", response_model=PropertyDetailRead)
+def respond_agent_link_endpoint(
+    property_id: str,
+    payload: AgentLinkDecisionRequest,
+    user: User = Depends(require_permission("dashboard.uploader")),
+    session: Session = Depends(get_session),
+):
+    prop = session.get(Property, property_id)
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    updated = respond_to_agent_link(session, user, prop, payload)
     return hydrate_property_detail(session, updated)
 
 

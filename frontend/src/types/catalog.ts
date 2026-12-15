@@ -113,3 +113,68 @@ export interface StudioAnalytics {
   active_offers_count: number;
   upcoming_inspections_count: number;
 }
+
+export type SalesFunnelRange = "24h" | "7d" | "14d" | "30d" | "custom";
+
+export interface FunnelStageMetric {
+  count: number;
+  previous_count: number;
+  delta_pct: number | null;
+}
+
+export interface FunnelSeriesPoint {
+  label: string;
+  impressions: number;
+  clicks: number;
+  views: number;
+  inspections: number;
+  offers: number;
+  conversions: number;
+}
+
+export interface FunnelPropertyRow {
+  property_id: string;
+  slug: string;
+  title: string;
+  area: string;
+  state: string;
+  listing_type: string;
+  price_ngn: number;
+  impressions: number;
+  clicks: number;
+  views: number;
+  inspections: number;
+  offers: number;
+  conversions: number;
+  ctr_pct: number;
+  conversion_rate_pct: number;
+}
+
+export interface SalesFunnelResponse {
+  scope: "admin" | "studio";
+  range: SalesFunnelRange;
+  range_label: string;
+  start_date: string;
+  end_date: string;
+  listing_type: string;
+  stages: {
+    impressions: FunnelStageMetric;
+    clicks: FunnelStageMetric;
+    views: FunnelStageMetric;
+    inspections: FunnelStageMetric;
+    offers: FunnelStageMetric;
+    conversions: FunnelStageMetric;
+    closed_deals: number;
+    closed_volume_ngn: number;
+  };
+  rates: {
+    ctr_pct: number;
+    click_to_view_pct: number;
+    view_to_conversion_pct: number;
+    overall_conversion_pct: number;
+    inspection_share_pct: number;
+    offer_share_pct: number;
+  };
+  series: FunnelSeriesPoint[];
+  top_properties: FunnelPropertyRow[];
+}

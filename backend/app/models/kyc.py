@@ -19,6 +19,7 @@ class AdvertiserKycSubmission(SQLModel, table=True):
     verification_source: str = Field(default="manual_fallback", index=True)
     # verified | pending_manual_review | rejected
     status: str = Field(default="pending_manual_review", index=True)
+    nin_verified_by_provider: bool = Field(default=False)
     provider_reference: Optional[str] = None
     provider_error: Optional[str] = None
 

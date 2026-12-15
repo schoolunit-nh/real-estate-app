@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
-import { Modal, RoomStepper } from "../../components/ui";
+import { CurrencyInput, Modal, RoomStepper } from "../../components/ui";
 import { useCatalog } from "../../hooks/useCatalog";
 import { cn } from "../../lib/format";
 import type { PropertyFilters } from "../../types";
@@ -30,11 +30,10 @@ export function FiltersModal({
     setSwappedNotice(false);
   }
 
-  function handlePriceChange(field: "min_price" | "max_price", raw: string) {
-    const parsed = raw.trim() === "" ? undefined : Math.max(0, Number(raw));
+  function handlePriceChange(field: "min_price" | "max_price", val: number | "") {
     setDraft((prev) => ({
       ...prev,
-      [field]: Number.isNaN(parsed as number) ? undefined : parsed,
+      [field]: val === "" ? undefined : Math.max(0, val),
     }));
   }
 
@@ -71,26 +70,24 @@ export function FiltersModal({
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
               <span className="text-[11px] text-ink-muted">Minimum</span>
-              <input
-                type="number"
-                min={0}
-                step={500000}
+              <CurrencyInput
+                allowEmpty
                 value={draft.min_price ?? ""}
-                onChange={(e) => handlePriceChange("min_price", e.target.value)}
+                onChange={(val) => handlePriceChange("min_price", val)}
                 placeholder="No min"
-                className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-mono text-xs text-ink"
+                ariaLabel="Minimum price"
+                inputClassName="py-2.5 text-xs"
               />
             </label>
             <label className="block space-y-1">
               <span className="text-[11px] text-ink-muted">Maximum</span>
-              <input
-                type="number"
-                min={0}
-                step={500000}
+              <CurrencyInput
+                allowEmpty
                 value={draft.max_price ?? ""}
-                onChange={(e) => handlePriceChange("max_price", e.target.value)}
+                onChange={(val) => handlePriceChange("max_price", val)}
                 placeholder="No max"
-                className="w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-mono text-xs text-ink"
+                ariaLabel="Maximum price"
+                inputClassName="py-2.5 text-xs"
               />
             </label>
           </div>

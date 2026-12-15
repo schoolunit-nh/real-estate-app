@@ -38,7 +38,16 @@ export interface ReviewPromptItem {
   agent?: UserSummary | null;
 }
 
+export interface ReviewEligibility {
+  eligible: boolean;
+  reason: string;
+  already_reviewed: boolean;
+  can_confirm_viewing_id?: string | null;
+}
+
 export const reviewsApi = {
+  checkEligibility: (propertyId: string) =>
+    apiRequest<ReviewEligibility>(`/api/reviews/property/${propertyId}/eligibility`),
   listPendingPrompts: () => apiRequest<ReviewPromptItem[]>("/api/reviews/pending-prompts"),
   dismissPrompt: (promptId: string) =>
     apiRequest<{ dismiss_count: number; message: string }>(

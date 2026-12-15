@@ -43,6 +43,7 @@ class KycSubmissionRead(SQLModel):
     business_name: Optional[str] = None
     verification_source: str
     status: str
+    nin_verified_by_provider: bool = False
     provider_reference: Optional[str] = None
     provider_error: Optional[str] = None
     reviewer_id: Optional[str] = None
@@ -59,7 +60,12 @@ def _mask_id_number(raw: str) -> str:
     return ("*" * (len(cleaned) - 4)) + cleaned[-4:]
 
 
-def _to_read(sub: AdvertiserKycSubmission, user: Optional[User] = None) -> KycSubmissionRead:
+def _to_read(
+    sub: AdvertiserKycSubmission,
+    user: Optional[User] = None,
+    *,
+    include_internal: bool = False,
+) -> KycSubmissionRead:
     notice = MANUAL_WAIT_MESSAGE if sub.status == "pending_manual_review" else None
     return KycSubmissionRead(
         id=sub.id,
@@ -74,8 +80,9 @@ def _to_read(sub: AdvertiserKycSubmission, user: Optional[User] = None) -> KycSu
         business_name=sub.business_name,
         verification_source=sub.verification_source,
         status=sub.status,
-        provider_reference=sub.provider_reference,
-        provider_error=sub.provider_error,
+        nin_verified_by_provider=bool(getattr(sub, "nin_verified_by_provider", False)),
+        provider_reference=sub.provider_reference if include_internal else None,
+        provider_error=sub.provider_error if include_internal else None,
         reviewer_id=sub.reviewer_id,
         review_notes=sub.review_notes,
         submitted_at=sub.submitted_at,
@@ -130,6 +137,7 @@ def submit_kyc(
         business_name=payload.business_name.strip() if payload.business_name else user.agency_name,
         verification_source=check.source,
         status="verified" if check.verified else "pending_manual_review",
+        nin_verified_by_provider=bool(check.verified and payload.id_type == "nin" and check.source == "mono"),
         provider_reference=check.provider_reference,
         provider_error=check.error_reason,
         submitted_at=now,
@@ -179,7 +187,7 @@ def list_kyc_queue(
         if user_ids
         else {}
     )
-    return [_to_read(s, users.get(s.user_id)) for s in subs]
+    return [_to_read(s, users.get(s.user_id), include_internal=True) for s in subs]
 
 
 @router.post("/{kyc_id}/review", response_model=KycSubmissionRead)
@@ -221,4 +229,4 @@ def review_kyc_submission(
 
     session.commit()
     session.refresh(sub)
-    return _to_read(sub, advertiser)
+    return _to_read(sub, advertiser, include_internal=True)

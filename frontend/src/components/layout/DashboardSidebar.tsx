@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  Bell,
   Building2,
   CalendarCheck,
   ChevronDown,
@@ -13,9 +14,11 @@ import {
   Palette,
   Plug,
   ReceiptText,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
   UserCheck,
   Users,
   X,
@@ -82,7 +85,9 @@ const NAV_SECTIONS: NavSection[] = [
     heading: "Deals",
     items: [
       { label: "Offers & Viewings", to: "/studio/deals", icon: CalendarCheck, permission: "dashboard.uploader", hideForAdmin: true },
+      { label: "Sales Funnel", to: "/studio/funnel", icon: TrendingUp, permission: "dashboard.uploader", hideForAdmin: true },
       { label: "Buyer Ledger", to: "/admin/ledger", icon: ReceiptText, permission: "transactions.view_all", badge: "payments" },
+      { label: "Sales Funnel", to: "/admin/funnel", icon: TrendingUp, permission: "dashboard.admin" },
     ],
   },
   {
@@ -108,12 +113,21 @@ const NAV_SECTIONS: NavSection[] = [
       { label: "My Listings", to: "/studio/properties", icon: Building2, permission: "dashboard.uploader", end: true },
       { label: "New Draft", to: "/studio/properties/new", icon: FilePlus2, permission: "properties.create_draft" },
       { label: "Offers & Viewings", to: "/studio/deals", icon: CalendarCheck, permission: "dashboard.uploader" },
+      { label: "Sales Funnel", to: "/studio/funnel", icon: TrendingUp, permission: "dashboard.uploader" },
     ],
   },
   {
     id: "system",
     heading: "System",
     items: [{ label: "Third-Party Services", to: "/admin/integrations", icon: Plug, permission: "dashboard.admin" }],
+  },
+  {
+    id: "account_prefs",
+    heading: "Account",
+    items: [
+      { label: "Notifications", to: "/notifications", icon: Bell },
+      { label: "Profile & Settings", to: "/settings", icon: Settings },
+    ],
   },
 ];
 
@@ -312,15 +326,23 @@ export function DashboardSidebar({ mobileOpen = false, onCloseMobile }: Dashboar
 
         <div className="shrink-0 space-y-1 border-t border-line px-3 pt-3 pb-4">
           {user && (
-            <div className="flex items-center gap-2.5 rounded-xl px-3 py-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">
-                {initials(user.name)}
+            <Link
+              to="/settings"
+              onClick={() => onCloseMobile?.()}
+              className="flex items-center gap-2.5 rounded-xl px-3 py-2 transition-colors hover:bg-stone"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand text-[11px] font-semibold text-white">
+                {user.avatar_url ? (
+                  <img src={user.avatar_url} alt={user.name} className="h-full w-full object-cover" />
+                ) : (
+                  initials(user.name)
+                )}
               </span>
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-ink">{user.name}</p>
                 <p className="truncate text-[11px] text-ink-faint">{user.email}</p>
               </div>
-            </div>
+            </Link>
           )}
           <button
             type="button"

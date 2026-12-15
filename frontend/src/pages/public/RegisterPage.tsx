@@ -7,6 +7,8 @@ import {
   Building2,
   Check,
   ClipboardCheck,
+  Eye,
+  EyeOff,
   Home,
   KeyRound,
   ShieldCheck,
@@ -85,7 +87,10 @@ export function RegisterPage() {
   const [agencyName, setAgencyName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [authorised, setAuthorised] = useState(false);
+  const [editingFromReview, setEditingFromReview] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -93,9 +98,18 @@ export function RegisterPage() {
   const roleCard = ROLE_CARDS.find((c) => c.key === role) ?? ROLE_CARDS[0];
   const stepIndex = ADVERTISER_STEPS.findIndex((s) => s.key === step);
 
-  function goTo(next: Step) {
+  function goTo(next: Step, fromReview = false) {
     setError("");
+    setEditingFromReview(fromReview);
     setStep(next);
+  }
+
+  function handleRoleSelect(nextRole: RegistrableRole) {
+    if (nextRole !== role) {
+      setAgencyName("");
+      setAuthorised(false);
+    }
+    setRole(nextRole);
   }
 
   async function createAccount() {
@@ -139,7 +153,7 @@ export function RegisterPage() {
       setError("That phone number doesn't look right for the selected country. Leave it blank or fix it.");
       return;
     }
-    if (isAdvertiser) goTo("business");
+    if (isAdvertiser) goTo(editingFromReview ? "review" : "business");
     else void createAccount();
   }
 
@@ -170,7 +184,7 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-2xl flex-col justify-center px-4 py-10 sm:py-12">
+    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-2xl flex-col justify-center px-4 py-8 sm:py-12">
       <div className="surface-elevated rounded-3xl bg-white p-5 sm:p-8">
         {/* Header */}
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
@@ -229,10 +243,10 @@ export function RegisterPage() {
           </p>
         )}
 
-        {/* Step 0 — choose a role (shown before the multi-step advertiser signup) */}
+        {/* Step 0: choose a role (shown before the multi-step advertiser signup) */}
         {step === "role" && (
           <div className="space-y-5">
-            <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Account type">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3" role="radiogroup" aria-label="Account type">
               {ROLE_CARDS.map((card) => {
                 const Icon = card.icon;
                 const selected = role === card.key;
@@ -242,7 +256,7 @@ export function RegisterPage() {
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setRole(card.key)}
+                    onClick={() => handleRoleSelect(card.key)}
                     className={cn(
                       "relative flex flex-col items-start rounded-2xl border p-4 text-left transition-all",
                       selected
@@ -301,7 +315,7 @@ export function RegisterPage() {
           </div>
         )}
 
-        {/* Step 1 — account */}
+        {/* Step 1: account */}
         {step === "account" && (
           <form onSubmit={handleAccountSubmit} className="space-y-4">
             <label className="block space-y-1.5">
@@ -345,40 +359,60 @@ export function RegisterPage() {
                 <span className="text-xs font-medium text-ink">
                   Password <span className="font-normal text-ink-faint">(6+ characters)</span>
                 </span>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="input-field"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="input-field pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-ink-muted hover:text-ink"
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </label>
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-ink">Confirm password</span>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="input-field"
-                />
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="input-field pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-ink-muted hover:text-ink"
+                  >
+                    {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </label>
             </div>
 
             <StepActions
               onBack={() => goTo("role")}
               backLabel="Change account type"
-              submitLabel={isAdvertiser ? "Continue" : loading ? "Creating account..." : "Create Account"}
+              submitLabel={isAdvertiser ? (editingFromReview ? "Save & Return" : "Continue") : loading ? "Creating account..." : "Create Account"}
               disabled={loading}
             />
           </form>
         )}
 
-        {/* Step 2 — business profile (advertisers) */}
+        {/* Step 2: business profile (advertisers) */}
         {step === "business" && (
           <form onSubmit={handleBusinessSubmit} className="space-y-4">
             <div className="space-y-1.5">
@@ -411,7 +445,7 @@ export function RegisterPage() {
           </form>
         )}
 
-        {/* Step 3 — review & confirm (advertisers) */}
+        {/* Step 3: review & confirm (advertisers) */}
         {step === "review" && (
           <form onSubmit={handleReviewSubmit} className="space-y-5">
             <dl className="divide-y divide-line rounded-2xl border border-line text-xs">
@@ -430,7 +464,7 @@ export function RegisterPage() {
                     <span className="truncate font-medium text-ink">{row.value}</span>
                     <button
                       type="button"
-                      onClick={() => goTo(row.edit)}
+                      onClick={() => goTo(row.edit, true)}
                       className="shrink-0 text-[11px] font-semibold text-brand hover:underline"
                     >
                       Edit

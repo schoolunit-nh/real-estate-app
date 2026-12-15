@@ -34,11 +34,14 @@ export function DashboardLayout() {
   return (
     <PageMetaProvider>
       <div className="flex min-h-screen bg-dashboard text-ink">
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <DashboardSidebar mobileOpen={mobileNavOpen} onCloseMobile={() => setMobileNavOpen(false)} />
         <div className="flex min-w-0 flex-1 flex-col">
           <TestModeBanner />
           <DashboardTopbar onOpenMobileMenu={() => setMobileNavOpen(true)} />
-          <main className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 p-4 pb-24 sm:p-6 md:pb-8 lg:p-8">
+          <main id="main-content" className="mx-auto w-full max-w-[1400px] min-w-0 flex-1 p-4 pb-24 sm:p-6 md:pb-8 lg:p-8">
             <Outlet />
           </main>
         </div>

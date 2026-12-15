@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ActiveMarket, InferredLocation, Property } from "../../types";
@@ -20,6 +20,25 @@ export function RecommendedForYouSection({
   onToggleSave,
 }: RecommendedForYouSectionProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setPickerOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [pickerOpen]);
 
   if (properties.length === 0) return null;
 
@@ -39,29 +58,26 @@ export function RecommendedForYouSection({
     <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          {/* <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-stone/70 px-3 py-1 text-[11px] font-medium text-ink-muted">
-            <Sparkles size={12} className="text-amber-600" />
-            <span>{inferred.reason_label}</span>
-          </div> */}
-          <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink">
+          <h2 className="font-display text-3xl font-semibold tracking-tight text-ink">
             {heading}
           </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative">
+          <div ref={pickerRef} className="relative">
             <button
               type="button"
+              aria-expanded={pickerOpen}
               onClick={() => setPickerOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-xs font-medium text-ink hover:bg-stone"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-stone"
             >
               <MapPin size={13} /> Change area
             </button>
 
             {pickerOpen && (
-              <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-line bg-white p-2 shadow-xl">
-                <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-ink-faint">
-                  Active Markets &amp; Areas
+              <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-line bg-white p-2 shadow-(--shadow-elevated)">
+                <p className="px-3 py-1 text-[11px] font-semibold text-ink-faint">
+                  Active markets &amp; areas
                 </p>
                 <div className="max-h-60 overflow-y-auto">
                   {activeMarkets.map((m) => (
@@ -72,7 +88,7 @@ export function RecommendedForYouSection({
                         onChangeLocation({ state: m.state });
                         setPickerOpen(false);
                       }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium text-ink hover:bg-stone"
+                      className="flex min-h-10 w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium text-ink hover:bg-stone"
                     >
                       <span>All {m.state}</span>
                       <span className="text-[11px] text-ink-muted">{m.listing_count}</span>
@@ -86,7 +102,7 @@ export function RecommendedForYouSection({
                         onChangeLocation({ area: qa.area, state: qa.state });
                         setPickerOpen(false);
                       }}
-                      className="block w-full rounded-xl px-3 py-2 text-left text-xs text-ink-muted hover:bg-stone hover:text-ink"
+                      className="block min-h-10 w-full rounded-xl px-3 py-2 text-left text-xs text-ink-muted hover:bg-stone hover:text-ink"
                     >
                       {qa.label}
                     </button>
@@ -98,7 +114,7 @@ export function RecommendedForYouSection({
 
           <Link
             to={`/properties${viewAllParams.toString() ? `?${viewAllParams.toString()}` : ""}`}
-            className="inline-flex items-center gap-1 rounded-full bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+            className="inline-flex min-h-10 items-center gap-1 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
           >
             Explore {targetPlace} <ArrowUpRight size={13} />
           </Link>

@@ -15,9 +15,22 @@ export interface UserPublic extends UserSummary {
   bio: string;
   is_active: boolean;
   is_suspended?: boolean;
+  notify_email?: boolean;
+  notify_push?: boolean;
+  notify_deals?: boolean;
+  notify_inspections?: boolean;
+  notify_marketing?: boolean;
   created_at: string;
   permissions: string[];
   home_route: string;
+}
+
+export interface NotificationPreferences {
+  notify_email: boolean;
+  notify_push: boolean;
+  notify_deals: boolean;
+  notify_inspections: boolean;
+  notify_marketing: boolean;
 }
 
 export type UserStatusFilter = "active" | "inactive" | "suspended" | "verified" | "unverified";

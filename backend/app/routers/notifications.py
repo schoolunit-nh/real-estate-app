@@ -9,6 +9,7 @@ from ..database import get_session
 from ..models.notification import Notification, NotificationDeliveryLog, PushDeviceToken
 from ..models.user import User
 from ..rbac import get_current_user
+from ..schemas.auth import NotificationPreferencesRead, NotificationPreferencesUpdate
 from ..security import format_utc_iso, new_id, utc_now
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
@@ -62,14 +63,50 @@ def _to_read(n: Notification) -> NotificationRead:
 @router.get("", response_model=List[NotificationRead])
 def list_notifications(
     unread_only: bool = False,
+    category: Optional[str] = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
     stmt = select(Notification).where(Notification.user_id == user.id)
     if unread_only:
         stmt = stmt.where(Notification.is_read == False)  # noqa: E712
-    stmt = stmt.order_by(Notification.created_at.desc()).limit(50)
+    if category:
+        stmt = stmt.where(Notification.category == category)
+    stmt = stmt.order_by(Notification.created_at.desc()).offset(offset).limit(limit)
     return [_to_read(n) for n in session.exec(stmt).all()]
+
+
+@router.get("/preferences", response_model=NotificationPreferencesRead)
+def get_notification_preferences(user: User = Depends(get_current_user)):
+    return NotificationPreferencesRead(
+        notify_email=bool(getattr(user, "notify_email", True)),
+        notify_push=bool(getattr(user, "notify_push", True)),
+        notify_deals=bool(getattr(user, "notify_deals", True)),
+        notify_inspections=bool(getattr(user, "notify_inspections", True)),
+        notify_marketing=bool(getattr(user, "notify_marketing", False)),
+    )
+
+
+@router.patch("/preferences", response_model=NotificationPreferencesRead)
+def update_notification_preferences(
+    payload: NotificationPreferencesUpdate,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    for field, val in payload.model_dump(exclude_unset=True).items():
+        setattr(user, field, bool(val))
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return NotificationPreferencesRead(
+        notify_email=bool(user.notify_email),
+        notify_push=bool(user.notify_push),
+        notify_deals=bool(user.notify_deals),
+        notify_inspections=bool(user.notify_inspections),
+        notify_marketing=bool(user.notify_marketing),
+    )
 
 
 @router.patch("/{notification_id}/read", response_model=NotificationRead)

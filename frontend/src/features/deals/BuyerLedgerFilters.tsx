@@ -9,8 +9,11 @@ export interface LedgerFilterState {
   transaction_type: string;
   buyer_id: string;
   agent_id: string;
+  landlord_id: string;
   property_id: string;
   payment_method: string;
+  date_from: string;
+  date_to: string;
 }
 
 interface BuyerLedgerFiltersProps {
@@ -25,8 +28,11 @@ const EMPTY_FILTERS: LedgerFilterState = {
   transaction_type: "",
   buyer_id: "",
   agent_id: "",
+  landlord_id: "",
   property_id: "",
   payment_method: "",
+  date_from: "",
+  date_to: "",
 };
 
 const DEAL_OPTIONS: ComboboxOption[] = [
@@ -52,6 +58,9 @@ export function BuyerLedgerFilters({ filters, onChange, users, properties }: Buy
   }));
   const agents = users
     .filter((u) => u.role === "agent")
+    .map((u) => ({ value: u.id, label: u.name, subtitle: u.agency_name || u.email }));
+  const landlords = users
+    .filter((u) => u.role === "landlord")
     .map((u) => ({ value: u.id, label: u.name, subtitle: u.agency_name || u.email }));
   const propOpts = properties.map((p) => ({
     value: p.id,
@@ -100,7 +109,7 @@ export function BuyerLedgerFilters({ filters, onChange, users, properties }: Buy
         </button>
       </div>
 
-      <div className={cn("mt-3 gap-3 sm:grid-cols-2 lg:grid-cols-5", open ? "grid" : "hidden lg:grid")}>
+      <div className={cn("mt-3 gap-3 sm:grid-cols-2 lg:grid-cols-4", open ? "grid" : "hidden lg:grid")}>
         <Combobox
           label="Buyer / Tenant"
           options={buyers}
@@ -123,6 +132,13 @@ export function BuyerLedgerFilters({ filters, onChange, users, properties }: Buy
           placeholder="All agents"
         />
         <Combobox
+          label="Landlord"
+          options={landlords}
+          value={filters.landlord_id}
+          onChange={(v) => onChange({ ...filters, landlord_id: v })}
+          placeholder="All landlords"
+        />
+        <Combobox
           label="Deal Type"
           options={DEAL_OPTIONS}
           value={filters.transaction_type}
@@ -136,6 +152,24 @@ export function BuyerLedgerFilters({ filters, onChange, users, properties }: Buy
           onChange={(v) => onChange({ ...filters, payment_method: v })}
           placeholder="All methods"
         />
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-ink-muted">Closed From</span>
+          <input
+            type="date"
+            value={filters.date_from}
+            onChange={(e) => onChange({ ...filters, date_from: e.target.value })}
+            className="input-field py-2 text-xs"
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-[11px] font-medium text-ink-muted">Closed To</span>
+          <input
+            type="date"
+            value={filters.date_to}
+            onChange={(e) => onChange({ ...filters, date_to: e.target.value })}
+            className="input-field py-2 text-xs"
+          />
+        </label>
       </div>
     </div>
   );

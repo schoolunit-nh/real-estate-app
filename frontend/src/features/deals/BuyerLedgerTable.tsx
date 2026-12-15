@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, Eye, ReceiptText } from "lucide-react";
+import { ChevronRight, Eye } from "lucide-react";
 import { EmptyState, PaginationBar } from "../../components/ui";
 import { cn, formatDate, formatNaira } from "../../lib/format";
 import type { Transaction } from "../../types";
@@ -9,6 +9,8 @@ interface BuyerLedgerTableProps {
   onSelect: (txn: Transaction) => void;
   /** Render without its own card chrome (when placed inside another card). */
   embedded?: boolean;
+  onResetFilters?: () => void;
+  onRecordOffline?: () => void;
 }
 
 const TYPE_STYLES: Record<string, string> = {
@@ -40,7 +42,13 @@ function locationOf(txn: Transaction): string {
  * Buyer & tenant ledger. Cards below `xl` (the table needs ~900px, which the content
  * column only has beside the sidebar from 1280px up), full table from `xl`.
  */
-export function BuyerLedgerTable({ transactions, onSelect, embedded = false }: BuyerLedgerTableProps) {
+export function BuyerLedgerTable({
+  transactions,
+  onSelect,
+  embedded = false,
+  onResetFilters,
+  onRecordOffline,
+}: BuyerLedgerTableProps) {
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
@@ -51,9 +59,23 @@ export function BuyerLedgerTable({ transactions, onSelect, embedded = false }: B
   if (transactions.length === 0) {
     return (
       <EmptyState
-        icon={<ReceiptText size={20} />}
+        variant="deals"
         title="No matching transactions"
         description="No closed purchases or rentals match your current Buyer Ledger filters."
+        action={
+          onResetFilters ? (
+            <button type="button" onClick={onResetFilters} className="btn-primary px-4 py-2 text-xs">
+              Reset Filters
+            </button>
+          ) : undefined
+        }
+        secondaryAction={
+          onRecordOffline ? (
+            <button type="button" onClick={onRecordOffline} className="btn-tertiary px-4 py-2 text-xs">
+              Record Offline Deal
+            </button>
+          ) : undefined
+        }
       />
     );
   }

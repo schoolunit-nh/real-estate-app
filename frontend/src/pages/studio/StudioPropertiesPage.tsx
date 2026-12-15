@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { Building2, Edit3, Plus, Send, Sparkles, Trash2 } from "lucide-react";
+import { Check, Clock, Edit3, ExternalLink, Plus, Send, ShieldAlert, Sparkles, Trash2, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Combobox, EmptyState, GlassBentoCard, Modal, NairaPrice, PageHeader, PaginationBar, StatusPill, TitleBadge, type ComboboxOption } from "../../components/ui";
 import { propertiesApi } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
+import { formatDate } from "../../lib/format";
 import { getPropertyCoverThumb } from "../../lib/media";
 import type { Property } from "../../types";
 
@@ -21,16 +23,20 @@ const STATUS_OPTIONS: ComboboxOption[] = [
 const STUDIO_PAGE_SIZE = 15;
 
 export function StudioPropertiesPage() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const statusFilter = searchParams.get("status") ?? "";
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [items, setItems] = useState<Property[]>([]);
+  const [incomingLinks, setIncomingLinks] = useState<Property[]>([]);
+  const [incomingAgentLinks, setIncomingAgentLinks] = useState<Property[]>([]);
   const [promoteTarget, setPromoteTarget] = useState<Property | null>(null);
   const [promoteBusy, setPromoteBusy] = useState(false);
   const [promoteError, setPromoteError] = useState("");
   const [actionError, setActionError] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [respondingLinkId, setRespondingLinkId] = useState<string | null>(null);
 
   function load() {
     propertiesApi
@@ -43,6 +49,14 @@ export function StudioPropertiesPage() {
         setHasNext(rows.length > STUDIO_PAGE_SIZE);
         setItems(rows.slice(0, STUDIO_PAGE_SIZE));
       })
+      .catch(() => {});
+    propertiesApi
+      .listIncomingLandlordLinks()
+      .then(setIncomingLinks)
+      .catch(() => {});
+    propertiesApi
+      .listIncomingAgentLinks()
+      .then(setIncomingAgentLinks)
       .catch(() => {});
   }
 
@@ -112,11 +126,181 @@ export function StudioPropertiesPage() {
         </p>
       )}
 
+      {incomingLinks.length > 0 && (
+        <div className="space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50/70 p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-950">
+            <ShieldAlert size={15} className="text-amber-700" />
+            <span>Incoming Landlord Link Requests ({incomingLinks.length})</span>
+          </div>
+          <p className="text-xs text-amber-900">
+            Agents listed you as the property landlord. Approve only if you authorized this listing.
+          </p>
+          <div className="space-y-2">
+            {incomingLinks.map((reqProp) => (
+              <div
+                key={reqProp.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">{reqProp.title}</p>
+                  <p className="text-ink-muted">
+                    Requested by {reqProp.creator?.name || "Agent"} · {reqProp.area || reqProp.city}, {reqProp.state}
+                  </p>
+                  {reqProp.landlord_mandate_url && (
+                    <a
+                      href={reqProp.landlord_mandate_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 font-medium text-brand underline"
+                    >
+                      View Mandate Letter <ExternalLink size={11} />
+                    </a>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={respondingLinkId === reqProp.id}
+                    onClick={async () => {
+                      setRespondingLinkId(reqProp.id);
+                      try {
+                        await propertiesApi.respondLandlordLink(reqProp.id, { decision: "approve" });
+                        load();
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Could not approve link");
+                      } finally {
+                        setRespondingLinkId(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    <Check size={12} /> Approve Link
+                  </button>
+                  <button
+                    type="button"
+                    disabled={respondingLinkId === reqProp.id}
+                    onClick={async () => {
+                      setRespondingLinkId(reqProp.id);
+                      try {
+                        await propertiesApi.respondLandlordLink(reqProp.id, { decision: "reject" });
+                        load();
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Could not decline link");
+                      } finally {
+                        setRespondingLinkId(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 font-semibold text-danger hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <X size={12} /> Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {incomingAgentLinks.length > 0 && (
+        <div className="space-y-2.5 rounded-2xl border border-emerald-300 bg-emerald-50/70 p-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-950">
+            <ShieldAlert size={15} className="text-emerald-700" />
+            <span>Incoming Agent Representation Requests ({incomingAgentLinks.length})</span>
+          </div>
+          <p className="text-xs text-emerald-900">
+            A property owner requested to assign you as the licensed agent. Accept only if you have agreed to market this listing.
+          </p>
+          <div className="space-y-2">
+            {incomingAgentLinks.map((reqProp) => (
+              <div
+                key={reqProp.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">{reqProp.title}</p>
+                  <p className="text-ink-muted">
+                    Requested by {reqProp.creator?.name || "Landlord"} · {reqProp.area || reqProp.city}, {reqProp.state}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={respondingLinkId === reqProp.id}
+                    onClick={async () => {
+                      setRespondingLinkId(reqProp.id);
+                      try {
+                        await propertiesApi.respondAgentLink(reqProp.id, { decision: "approve" });
+                        load();
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Could not accept assignment");
+                      } finally {
+                        setRespondingLinkId(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-1.5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+                  >
+                    <Check size={12} /> Accept Representation
+                  </button>
+                  <button
+                    type="button"
+                    disabled={respondingLinkId === reqProp.id}
+                    onClick={async () => {
+                      setRespondingLinkId(reqProp.id);
+                      try {
+                        await propertiesApi.respondAgentLink(reqProp.id, { decision: "reject" });
+                        load();
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Could not decline assignment");
+                      } finally {
+                        setRespondingLinkId(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 font-semibold text-danger hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <X size={12} /> Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {items.length === 0 ? (
         <EmptyState
-          icon={<Building2 size={20} />}
-          title="No listings in this view"
-          description="Create a new property draft and submit it to the Admin review pipeline."
+          variant="listings"
+          title={statusFilter ? "No listings in this stage" : "No listings yet"}
+          description={
+            statusFilter
+              ? "Switch back to all listings or start a new property draft."
+              : "Create a new property draft and submit it to the Admin review pipeline."
+          }
+          action={
+            statusFilter ? (
+              <button
+                type="button"
+                onClick={() => setSearchParams({})}
+                className="btn-primary px-4 py-2 text-xs"
+              >
+                Show All Listings
+              </button>
+            ) : (
+              <Link to="/studio/properties/new" className="btn-primary px-4 py-2 text-xs">
+                <Plus size={14} /> Create First Listing
+              </Link>
+            )
+          }
+          secondaryAction={
+            statusFilter ? (
+              <Link to="/studio/properties/new" className="btn-tertiary px-4 py-2 text-xs">
+                New Property Draft
+              </Link>
+            ) : !user?.is_verified_partner ? (
+              <Link to="/studio/kyc" className="btn-tertiary px-4 py-2 text-xs">
+                Verify Identity
+              </Link>
+            ) : undefined
+          }
         />
       ) : (
         <div className="space-y-3">
@@ -143,6 +327,19 @@ export function StudioPropertiesPage() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <StatusPill status={prop.status} />
+                      {prop.has_pending_edit && (
+                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                          Edit Pending Review
+                        </span>
+                      )}
+                      {prop.landlord_id && prop.landlord_link_status === "pending_approval" && (
+                        <StatusPill status="pending_approval" />
+                      )}
+                      {prop.agent_id && prop.agent_link_status === "pending_approval" && (
+                        <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                          Agent Acceptance Pending
+                        </span>
+                      )}
                       <TitleBadge
                         docType={prop.title_document_type}
                         verified={prop.title_verified}
@@ -157,6 +354,9 @@ export function StudioPropertiesPage() {
                     <p className="text-xs text-ink-muted">
                       {prop.area || prop.city}, {prop.state} ·{" "}
                       <NairaPrice amount={prop.price_ngn} period={prop.rent_period} />
+                      {prop.draft_expires_at && (prop.status === "draft" || prop.status === "changes_requested") && (
+                        <span> · Expires {formatDate(prop.draft_expires_at)}</span>
+                      )}
                     </p>
                     {prop.review_notes &&
                       (prop.status === "changes_requested" || prop.status === "rejected" || prop.status === "suspended") && (
@@ -167,25 +367,42 @@ export function StudioPropertiesPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   {(prop.status === "draft" || prop.status === "changes_requested") && (
-                    <button
-                      type="button"
-                      disabled={submittingId === prop.id}
-                      onClick={async () => {
-                        setActionError("");
-                        setSubmittingId(prop.id);
-                        try {
-                          await propertiesApi.submitForReview(prop.id);
-                          load();
-                        } catch (err) {
-                          setActionError(err instanceof Error ? err.message : "Could not submit this listing.");
-                        } finally {
-                          setSubmittingId(null);
-                        }
-                      }}
-                      className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-                    >
-                      <Send size={12} /> Submit Review
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setActionError("");
+                          try {
+                            await propertiesApi.extendDraft(prop.id);
+                            load();
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : "Could not extend draft.");
+                          }
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-line bg-white px-3 py-2 text-xs font-medium text-ink hover:bg-stone"
+                      >
+                        <Clock size={12} /> +30d
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submittingId === prop.id}
+                        onClick={async () => {
+                          setActionError("");
+                          setSubmittingId(prop.id);
+                          try {
+                            await propertiesApi.submitForReview(prop.id);
+                            load();
+                          } catch (err) {
+                            setActionError(err instanceof Error ? err.message : "Could not submit this listing.");
+                          } finally {
+                            setSubmittingId(null);
+                          }
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                      >
+                        <Send size={12} /> Submit Review
+                      </button>
+                    </>
                   )}
                   {isSale && prop.tier_payment_status !== "paid" && prop.status !== "sold" && (
                     <button

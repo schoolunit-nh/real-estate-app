@@ -3,7 +3,7 @@ import { ArrowLeftRight, RotateCcw, Search } from "lucide-react";
 import { useCatalog } from "../../hooks/useCatalog";
 import { cn } from "../../lib/format";
 import type { AreaSuggestion, PropertyFilters } from "../../types";
-import { Combobox, RoomStepper, type ComboboxOption } from "../../components/ui";
+import { Combobox, CurrencyInput, RoomStepper, type ComboboxOption } from "../../components/ui";
 
 interface ListingsFilterPanelProps {
   filters: PropertyFilters;
@@ -32,8 +32,7 @@ export function ListingsFilterPanel({
   const { catalog } = useCatalog();
   const [localSwapNotice, setLocalSwapNotice] = useState(false);
 
-  function handlePriceChange(field: "min_price" | "max_price", raw: string) {
-    const parsed = raw.trim() === "" ? undefined : Math.max(0, Number(raw));
+  function handleNumericPriceChange(field: "min_price" | "max_price", parsed: number | undefined) {
     const nextMin = field === "min_price" ? parsed : filters.min_price;
     const nextMax = field === "max_price" ? parsed : filters.max_price;
     if (
@@ -50,8 +49,8 @@ export function ListingsFilterPanel({
     setLocalSwapNotice(false);
     onChange({
       ...filters,
-      min_price: Number.isNaN(nextMin as number) ? undefined : nextMin,
-      max_price: Number.isNaN(nextMax as number) ? undefined : nextMax,
+      min_price: nextMin,
+      max_price: nextMax,
     });
   }
 
@@ -193,23 +192,25 @@ export function ListingsFilterPanel({
           Budget Range (₦)
         </span>
         <div className="grid grid-cols-2 gap-2">
-          <input
-            type="number"
-            min={0}
-            step={500000}
+          <CurrencyInput
+            allowEmpty
             value={filters.min_price ?? ""}
-            onChange={(e) => handlePriceChange("min_price", e.target.value)}
-            placeholder="Min ₦"
-            className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs text-ink placeholder:text-ink-faint"
+            onChange={(val) =>
+              handleNumericPriceChange("min_price", val === "" ? undefined : Math.max(0, val))
+            }
+            placeholder="Min"
+            ariaLabel="Minimum budget"
+            inputClassName="py-2 text-xs"
           />
-          <input
-            type="number"
-            min={0}
-            step={500000}
+          <CurrencyInput
+            allowEmpty
             value={filters.max_price ?? ""}
-            onChange={(e) => handlePriceChange("max_price", e.target.value)}
-            placeholder="Max ₦"
-            className="w-full rounded-xl border border-line bg-white px-3 py-2 text-xs text-ink placeholder:text-ink-faint"
+            onChange={(val) =>
+              handleNumericPriceChange("max_price", val === "" ? undefined : Math.max(0, val))
+            }
+            placeholder="Max"
+            ariaLabel="Maximum budget"
+            inputClassName="py-2 text-xs"
           />
         </div>
         {(priceSwapped || localSwapNotice) && (

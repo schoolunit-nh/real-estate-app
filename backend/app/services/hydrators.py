@@ -4,10 +4,17 @@ from sqlmodel import Session, select
 
 from ..models.customer_features import SavedProperty
 from ..models.deal import Inspection, Offer, Transaction
+from ..models.payment import Payment
 from ..models.property import Property, PropertyReviewLog
 from ..models.user import User
 from ..schemas.auth import UserPublicProfile, UserSummary
-from ..schemas.deal import InspectionRead, OfferRead, PropertyTiny, TransactionRead
+from ..schemas.deal import (
+    InspectionRead,
+    OfferRead,
+    PaymentSummaryRead,
+    PropertyTiny,
+    TransactionRead,
+)
 from ..schemas.property import PropertyDetailRead, PropertyPhoto, PropertyRead, PropertyReviewLogRead
 from .nigeria_locations import AREA_COORDINATES
 
@@ -92,6 +99,8 @@ def to_property_tiny(prop: Optional[Property]) -> Optional[PropertyTiny]:
         city=prop.city,
         area=prop.area,
         price_ngn=prop.price_ngn,
+        inspection_fee_ngn=getattr(prop, "inspection_fee_ngn", 0) or 0,
+        inspection_mode=getattr(prop, "inspection_mode", "optional") or "optional",
         status=prop.status,
         cover_image=cover_image,
         cover_thumbnail=cover_thumbnail,
@@ -118,6 +127,7 @@ def build_property_read(
     prop: Property,
     users: Dict[str, User],
     saved_ids: Optional[Set[str]] = None,
+    include_internal: bool = False,
 ) -> PropertyRead:
     total_initial = (
         prop.price_ngn
@@ -133,6 +143,18 @@ def build_property_read(
     gallery = _resolve_gallery(prop)
     images = [p.url for p in gallery] if gallery else (prop.images or [])
     cover_thumbnail = gallery[0].thumbnail_url or gallery[0].url if gallery else None
+
+    raw_ll_status = getattr(prop, "landlord_link_status", "none") or "none"
+    raw_ag_status = getattr(prop, "agent_link_status", "none") or "none"
+    expose_landlord = bool(prop.landlord_id) and (
+        include_internal or raw_ll_status in {"approved", "none"}
+    )
+    expose_agent = bool(prop.agent_id) and (
+        include_internal or raw_ag_status in {"approved", "none"}
+    )
+    effective_landlord_id = prop.landlord_id if expose_landlord else None
+    effective_agent_id = prop.agent_id if expose_agent else None
+
     return PropertyRead(
         id=prop.id,
         slug=prop.slug,
@@ -144,9 +166,19 @@ def build_property_read(
         price_ngn=prop.price_ngn,
         rent_period=prop.rent_period,
         agency_fee_ngn=prop.agency_fee_ngn,
+        agency_fee_mode=getattr(prop, "agency_fee_mode", "fixed") or "fixed",
+        agency_fee_pct=getattr(prop, "agency_fee_pct", None),
         legal_fee_ngn=prop.legal_fee_ngn,
+        legal_fee_mode=getattr(prop, "legal_fee_mode", "fixed") or "fixed",
+        legal_fee_pct=getattr(prop, "legal_fee_pct", None),
         caution_fee_ngn=prop.caution_fee_ngn,
+        caution_fee_mode=getattr(prop, "caution_fee_mode", "fixed") or "fixed",
+        caution_fee_pct=getattr(prop, "caution_fee_pct", None),
         service_charge_ngn=prop.service_charge_ngn,
+        service_charge_mode=getattr(prop, "service_charge_mode", "fixed") or "fixed",
+        service_charge_pct=getattr(prop, "service_charge_pct", None),
+        inspection_fee_ngn=getattr(prop, "inspection_fee_ngn", 0) or 0,
+        inspection_mode=getattr(prop, "inspection_mode", "optional") or "optional",
         total_initial_ngn=total_initial,
         state=prop.state,
         city=prop.city,
@@ -178,21 +210,31 @@ def build_property_read(
         tier_payment_reference=prop.tier_payment_reference,
         featured_until=prop.featured_until,
         created_by_id=prop.created_by_id,
-        landlord_id=prop.landlord_id,
-        agent_id=prop.agent_id,
+        landlord_id=effective_landlord_id,
+        agent_id=effective_agent_id,
+        landlord_link_status=raw_ll_status if include_internal else (raw_ll_status if expose_landlord else "none"),
+        landlord_mandate_url=getattr(prop, "landlord_mandate_url", None) if include_internal else None,
+        landlord_link_requested_by_id=getattr(prop, "landlord_link_requested_by_id", None) if include_internal else None,
+        landlord_link_decided_at=getattr(prop, "landlord_link_decided_at", None) if include_internal else None,
+        agent_link_status=raw_ag_status if include_internal else (raw_ag_status if expose_agent else "none"),
+        agent_link_requested_by_id=getattr(prop, "agent_link_requested_by_id", None) if include_internal else None,
+        agent_link_decided_at=getattr(prop, "agent_link_decided_at", None) if include_internal else None,
         status=prop.status,
-        review_notes=prop.review_notes,
-        reviewed_by_id=prop.reviewed_by_id,
-        reviewed_at=prop.reviewed_at,
+        review_notes=prop.review_notes if include_internal else None,
+        reviewed_by_id=prop.reviewed_by_id if include_internal else None,
+        reviewed_at=prop.reviewed_at if include_internal else None,
         submitted_at=prop.submitted_at,
         published_at=prop.published_at,
+        has_pending_edit=bool(getattr(prop, "has_pending_edit", False)) if include_internal else False,
+        pending_edit_json=getattr(prop, "pending_edit_json", None) if include_internal else None,
+        draft_expires_at=getattr(prop, "draft_expires_at", None) if include_internal else None,
         is_featured=prop.is_featured,
         views_count=prop.views_count,
         created_at=prop.created_at,
         updated_at=prop.updated_at,
         creator=to_user_public_profile(users.get(prop.created_by_id)),
-        landlord=to_user_public_profile(users.get(prop.landlord_id) if prop.landlord_id else None),
-        agent=to_user_public_profile(users.get(prop.agent_id) if prop.agent_id else None),
+        landlord=to_user_public_profile(users.get(effective_landlord_id) if effective_landlord_id else None),
+        agent=to_user_public_profile(users.get(effective_agent_id) if effective_agent_id else None),
         is_saved=(prop.id in saved_ids) if saved_ids else False,
     )
 
@@ -210,13 +252,14 @@ def hydrate_properties(
     session: Session,
     props: list[Property],
     current_user_id: Optional[str] = None,
+    include_internal: bool = False,
 ) -> list[PropertyRead]:
     uid_set = set()
     for p in props:
         uid_set.update([p.created_by_id, p.landlord_id, p.agent_id])
     users = load_users_map(session, uid_set)
     saved_ids = _load_saved_ids(session, current_user_id)
-    return [build_property_read(p, users, saved_ids) for p in props]
+    return [build_property_read(p, users, saved_ids, include_internal=include_internal) for p in props]
 
 
 def hydrate_property_detail(
@@ -238,7 +281,7 @@ def hydrate_property_detail(
     uid_set.update(log.actor_id for log in logs)
     users = load_users_map(session, uid_set)
     saved_ids = _load_saved_ids(session, current_user_id)
-    base = build_property_read(prop, users, saved_ids)
+    base = build_property_read(prop, users, saved_ids, include_internal=include_internal)
     if not include_internal:
         base.review_notes = None
     log_reads = [
@@ -280,6 +323,13 @@ def hydrate_offers(session: Session, offers: list[Offer]) -> list[OfferRead]:
             proof_url=o.proof_url,
             status=o.status,
             marked_paid_by_id=o.marked_paid_by_id,
+            counter_amount_ngn=getattr(o, "counter_amount_ngn", None),
+            counter_by_id=getattr(o, "counter_by_id", None),
+            counter_message=getattr(o, "counter_message", "") or "",
+            counter_at=getattr(o, "counter_at", None),
+            partner_confirmed_receipt=bool(getattr(o, "partner_confirmed_receipt", False)),
+            partner_confirmed_receipt_at=getattr(o, "partner_confirmed_receipt_at", None),
+            proof_revision_note=getattr(o, "proof_revision_note", "") or "",
             created_at=o.created_at,
             updated_at=o.updated_at,
             property=to_property_tiny(props.get(o.property_id)),
@@ -324,6 +374,7 @@ def hydrate_transactions(session: Session, txns: list[Transaction]) -> list[Tran
             total_paid_ngn=t.total_paid_ngn,
             payment_method=t.payment_method,
             payment_reference=t.payment_reference,
+            proof_url=getattr(t, "proof_url", None),
             notes=t.notes,
             closed_at=t.closed_at,
             property=to_property_tiny(props.get(t.property_id)),
@@ -336,8 +387,42 @@ def hydrate_transactions(session: Session, txns: list[Transaction]) -> list[Tran
     ]
 
 
+def load_payments_map(session: Session, payment_ids: Iterable[Optional[str]]) -> Dict[str, Payment]:
+    ids = {pid for pid in payment_ids if pid}
+    if not ids:
+        return {}
+    rows = session.exec(select(Payment).where(Payment.id.in_(ids))).all()
+    return {p.id: p for p in rows}
+
+
+def to_payment_summary(payment: Optional[Payment]) -> Optional[PaymentSummaryRead]:
+    if not payment:
+        return None
+    return PaymentSummaryRead(
+        id=payment.id,
+        provider=payment.provider,
+        purpose=payment.purpose,
+        reference=payment.reference,
+        provider_transaction_id=payment.provider_transaction_id,
+        amount_ngn=payment.amount_ngn,
+        currency=payment.currency,
+        status=payment.status,
+        channel=payment.channel,
+        gateway_response=payment.gateway_response,
+        authorization_url=payment.authorization_url,
+        verified_at=payment.verified_at,
+        paid_at=payment.paid_at,
+        reconciliation_status=payment.reconciliation_status,
+        reconciliation_reason=payment.reconciliation_reason,
+        reconciled_at=payment.reconciled_at,
+        reconciliation_notes=payment.reconciliation_notes,
+        created_at=payment.created_at,
+    )
+
+
 def hydrate_inspections(session: Session, items: list[Inspection]) -> list[InspectionRead]:
     props = load_properties_map(session, (i.property_id for i in items))
+    payments = load_payments_map(session, (i.payment_id for i in items))
     uid_set = set()
     for i in items:
         uid_set.update([i.customer_id, i.host_id])
@@ -352,6 +437,27 @@ def hydrate_inspections(session: Session, items: list[Inspection]) -> list[Inspe
             mode=i.mode,
             status=i.status,
             notes=i.notes,
+            proposed_scheduled_at=getattr(i, "proposed_scheduled_at", None),
+            proposed_by_role=getattr(i, "proposed_by_role", None),
+            proposal_note=getattr(i, "proposal_note", "") or "",
+            customer_confirmed_at=getattr(i, "customer_confirmed_at", None),
+            host_confirmed_at=getattr(i, "host_confirmed_at", None),
+            response_deadline=i.response_deadline,
+            accepted_at=i.accepted_at,
+            payment_deadline=i.payment_deadline,
+            paid_at=i.paid_at,
+            expired_at=i.expired_at,
+            expired_reason=i.expired_reason,
+            declined_at=i.declined_at,
+            decline_reason=i.decline_reason or "",
+            inspection_fee_ngn=i.inspection_fee_ngn,
+            platform_fee_ngn=i.platform_fee_ngn,
+            total_fee_ngn=i.total_fee_ngn,
+            fee_currency=i.fee_currency or "NGN",
+            fee_snapshot_json=i.fee_snapshot_json or {},
+            payment_id=i.payment_id,
+            payment_reference=i.payment_reference,
+            needs_reconciliation=bool(i.needs_reconciliation),
             cancelled_by_role=i.cancelled_by_role,
             cancellation_reason=i.cancellation_reason,
             notice_minutes=i.notice_minutes,
@@ -360,9 +466,11 @@ def hydrate_inspections(session: Session, items: list[Inspection]) -> list[Inspe
             priority_rebook_of_id=i.priority_rebook_of_id,
             follow_up_prompted=i.follow_up_prompted,
             created_at=i.created_at,
+            updated_at=i.updated_at or i.created_at,
             property=to_property_tiny(props.get(i.property_id)),
             customer=to_user_summary(users.get(i.customer_id)),
             host=to_user_summary(users.get(i.host_id)),
+            payment=to_payment_summary(payments.get(i.payment_id) if i.payment_id else None),
         )
         for i in items
     ]

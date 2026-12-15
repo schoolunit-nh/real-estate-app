@@ -10,7 +10,7 @@ from ..models.user import User
 from ..security import new_id, utc_now
 from .notifications import notify_user
 
-ALLOWED_REVIEW_TAGS: List[str] = [
+POSITIVE_REVIEW_TAGS: List[str] = [
     "Punctual",
     "Accurate listing",
     "Clear pricing",
@@ -18,6 +18,17 @@ ALLOWED_REVIEW_TAGS: List[str] = [
     "Smooth viewing",
     "Responsive",
 ]
+CONSTRUCTIVE_REVIEW_TAGS: List[str] = [
+    "Late or no-show",
+    "Listing inaccurate",
+    "Unclear fees",
+    "Slow response",
+    "Rushed viewing",
+    "Misleading photos",
+]
+ALLOWED_REVIEW_TAGS: List[str] = POSITIVE_REVIEW_TAGS + CONSTRUCTIVE_REVIEW_TAGS
+POSITIVE_REVIEW_TAGS_MAP = {t.lower(): t for t in POSITIVE_REVIEW_TAGS}
+CONSTRUCTIVE_REVIEW_TAGS_MAP = {t.lower(): t for t in CONSTRUCTIVE_REVIEW_TAGS}
 ALLOWED_REVIEW_TAGS_MAP = {t.lower(): t for t in ALLOWED_REVIEW_TAGS}
 
 ABUSIVE_PATTERN = re.compile(

@@ -33,7 +33,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-md flex-col justify-center px-4 py-8 sm:py-12">
+    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-md flex-col justify-center px-4 py-8 sm:py-12">
       <div className="surface-elevated rounded-3xl bg-white p-6 sm:p-7">
         <div className="mb-6 flex flex-col items-center justify-center gap-3 text-center">
           <JajaRentMark size={40} className="shrink-0" />

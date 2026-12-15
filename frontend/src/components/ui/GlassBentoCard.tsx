@@ -27,7 +27,7 @@ export function GlassBentoCard({
   return (
     <section
       className={cn(
-        "min-w-0 rounded-[18px] p-5 transition-all",
+        "min-w-0 rounded-2xl p-5 transition-colors",
         dark ? "glass-bento-dark" : "glass-bento",
         className,
       )}
@@ -36,7 +36,7 @@ export function GlassBentoCard({
         <header className={cn("flex items-center justify-between gap-3", flush ? "border-b border-line px-5 py-4" : "mb-4")}>
           <div className="flex min-w-0 items-center gap-2.5">
             {icon && (
-              <span className={cn("flex shrink-0 items-center", dark ? "text-white/70" : "text-ink-faint")}>
+              <span className={cn("flex shrink-0 items-center", dark ? "text-white/75" : "text-ink-muted")}>
                 {icon}
               </span>
             )}

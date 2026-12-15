@@ -13,6 +13,7 @@ export interface KycSubmission {
   business_name?: string | null;
   verification_source: "mono" | "manual_fallback";
   status: "verified" | "pending_manual_review" | "rejected";
+  nin_verified_by_provider?: boolean;
   provider_reference?: string | null;
   provider_error?: string | null;
   reviewer_id?: string | null;

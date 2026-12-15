@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { AlertTriangle, MapPin, RotateCw } from "lucide-react";
+import { MapPin, RotateCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { cn, formatNaira } from "../../lib/format";
 import {
@@ -116,7 +116,7 @@ export function PropertyMapView({
   onSearchBounds,
   heightClassName = "h-[520px]",
   rounded = true,
-  autoSearchOnMove = true,
+  autoSearchOnMove = false,
   preserveViewport = false,
   isFetching = false,
 }: PropertyMapViewProps) {
@@ -125,8 +125,8 @@ export function PropertyMapView({
   const [activeProvider, setActiveProvider] = useState<MapProvider>(() =>
     resolveConfiguredMapProvider(),
   );
-  const [providerNotice, setProviderNotice] = useState<string>("");
   const [pendingBounds, setPendingBounds] = useState<MapBoundsBox | null>(null);
+  const [autoMoveEnabled, setAutoMoveEnabled] = useState<boolean>(autoSearchOnMove);
 
   const onFallbackRef = useRef(onFallbackToList);
   onFallbackRef.current = onFallbackToList;
@@ -134,10 +134,19 @@ export function PropertyMapView({
   onSearchBoundsRef.current = onSearchBounds;
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
-  const autoSearchRef = useRef(autoSearchOnMove);
-  autoSearchRef.current = autoSearchOnMove;
+  const autoSearchRef = useRef(autoMoveEnabled);
+  autoSearchRef.current = autoMoveEnabled;
   const preserveViewportRef = useRef(preserveViewport);
   preserveViewportRef.current = preserveViewport;
+  const userHasMovedMapRef = useRef(false);
+  const initialBoundsRef = useRef<MapBoundsBox | null>(null);
+
+  useEffect(() => {
+    if (!preserveViewport) {
+      userHasMovedMapRef.current = false;
+      initialBoundsRef.current = null;
+    }
+  }, [preserveViewport]);
 
   const mapboxInstanceRef = useRef<MapboxMapInstance | null>(null);
   const mapboxGlRef = useRef<Awaited<ReturnType<typeof loadMapboxGl>> | null>(null);
@@ -179,13 +188,27 @@ export function PropertyMapView({
       if (!onSearchBoundsRef.current) return;
       const boundsKey = `${bounds.ne_lat.toFixed(3)},${bounds.ne_lng.toFixed(3)},${bounds.sw_lat.toFixed(3)},${bounds.sw_lng.toFixed(3)}`;
       if (boundsKey === lastEmittedBoundsRef.current) return;
+      if (initialBoundsRef.current) {
+        const refB = initialBoundsRef.current;
+        const latSpan = Math.max(0.001, Math.abs(refB.ne_lat - refB.sw_lat));
+        const lngSpan = Math.max(0.001, Math.abs(refB.ne_lng - refB.sw_lng));
+        const delta =
+          Math.max(
+            Math.abs(bounds.ne_lat - refB.ne_lat) / latSpan,
+            Math.abs(bounds.sw_lat - refB.sw_lat) / latSpan,
+            Math.abs(bounds.ne_lng - refB.ne_lng) / lngSpan,
+            Math.abs(bounds.sw_lng - refB.sw_lng) / lngSpan,
+          );
+        if (delta < 0.1) return;
+      }
       if (autoSearchRef.current) {
         cancelPendingBoundsEmit();
         moveDebounceRef.current = window.setTimeout(() => {
           lastEmittedBoundsRef.current = boundsKey;
+          initialBoundsRef.current = bounds;
           setPendingBounds(null);
           onSearchBoundsRef.current?.(bounds);
-        }, 900);
+        }, 1500);
       } else {
         setPendingBounds(bounds);
       }
@@ -212,7 +235,7 @@ export function PropertyMapView({
       tiles.on("tileerror", () => {
         tileErrors += 1;
         if (tileErrors >= 4 && !cancelled) {
-          onFallbackRef.current("Map failed to load - switched to list view.");
+          onFallbackRef.current("Map view isn't available right now. Showing list view instead.");
         }
       });
 
@@ -221,6 +244,18 @@ export function PropertyMapView({
       let userMoved = false;
       lMap.on("dragstart zoomstart", () => {
         userMoved = true;
+        userHasMovedMapRef.current = true;
+        if (!initialBoundsRef.current && leafletInstanceRef.current) {
+          const b = leafletInstanceRef.current.getBounds();
+          const ne = b.getNorthEast();
+          const sw = b.getSouthWest();
+          initialBoundsRef.current = {
+            ne_lat: ne.lat,
+            ne_lng: ne.lng,
+            sw_lat: sw.lat,
+            sw_lng: sw.lng,
+          };
+        }
         cancelPendingBoundsEmit();
       });
       lMap.on("moveend", () => {
@@ -242,7 +277,6 @@ export function PropertyMapView({
     if (activeProvider === "google") {
       const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
       if (!apiKey) {
-        setProviderNotice("Google Maps key not set - using OpenStreetMap.");
         setActiveProvider("osm");
         return;
       }
@@ -270,14 +304,12 @@ export function PropertyMapView({
         })
         .catch(() => {
           if (!cancelled) {
-            setProviderNotice("Google Maps failed to load - switched to OpenStreetMap.");
             setActiveProvider("osm");
           }
         });
     } else if (activeProvider === "mapbox") {
       const token = getMapboxToken();
       if (!token) {
-        setProviderNotice("Mapbox token not set - using OpenStreetMap.");
         setActiveProvider("osm");
         return;
       }
@@ -331,7 +363,6 @@ export function PropertyMapView({
               msg.includes("unauthorized") ||
               msg.includes("access token");
             if (!cancelled && (!loaded || isAuthOrStyleFailure)) {
-              setProviderNotice("Mapbox unavailable - switched to OpenStreetMap.");
               setActiveProvider("osm");
             }
           });
@@ -339,6 +370,20 @@ export function PropertyMapView({
           let userMoved = false;
           const markMoved = () => {
             userMoved = true;
+            userHasMovedMapRef.current = true;
+            if (!initialBoundsRef.current && mapboxInstanceRef.current) {
+              const b = mapboxInstanceRef.current.getBounds();
+              if (b) {
+                const ne = b.getNorthEast();
+                const sw = b.getSouthWest();
+                initialBoundsRef.current = {
+                  ne_lat: ne.lat,
+                  ne_lng: ne.lng,
+                  sw_lat: sw.lat,
+                  sw_lng: sw.lng,
+                };
+              }
+            }
             cancelPendingBoundsEmit();
           };
           mbMap.on("dragstart", markMoved);
@@ -361,7 +406,6 @@ export function PropertyMapView({
         })
         .catch(() => {
           if (!cancelled) {
-            setProviderNotice("Mapbox failed to load - switched to OpenStreetMap.");
             setActiveProvider("osm");
           }
         });
@@ -417,7 +461,7 @@ export function PropertyMapView({
         mapboxMarkersRef.current.push(marker);
       }
 
-      if (currentMappable.length > 1 && !preserveViewportRef.current) {
+      if (currentMappable.length > 1 && !preserveViewportRef.current && !userHasMovedMapRef.current) {
         mbMap.fitBounds(bounds, { padding: 48, maxZoom: 15 });
       }
     } else if (activeProvider === "osm" && leafletInstanceRef.current) {
@@ -443,7 +487,7 @@ export function PropertyMapView({
         leafletMarkersRef.current.push(marker);
       }
 
-      if (bounds.length > 1 && !preserveViewportRef.current) {
+      if (bounds.length > 1 && !preserveViewportRef.current && !userHasMovedMapRef.current) {
         lMap.fitBounds(L.latLngBounds(bounds), { padding: [36, 36] });
       }
     }
@@ -456,7 +500,7 @@ export function PropertyMapView({
         <p className="mt-2 text-sm font-medium text-ink">No map coordinates available for these results</p>
         <button
           type="button"
-          onClick={() => onFallbackToList("Switched to list view.")}
+          onClick={() => onFallbackToList("")}
           className="mt-3 rounded-full bg-brand px-4 py-2 text-xs font-medium text-white hover:bg-brand-hover"
         >
           Return to List View
@@ -467,11 +511,6 @@ export function PropertyMapView({
 
   return (
     <div className={cn("flex flex-col", rounded ? "space-y-3" : "h-full")}>
-      {providerNotice && (
-        <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-          <AlertTriangle size={14} /> {providerNotice}
-        </div>
-      )}
       <div
         className={cn(
           "relative overflow-hidden bg-stone",
@@ -480,7 +519,7 @@ export function PropertyMapView({
       >
         <div ref={containerRef} className={cn("w-full", heightClassName)} />
         {isFetching ? (
-          <div className="pointer-events-none absolute top-3 left-1/2 z-[400] inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-ink shadow-md backdrop-blur-sm">
+          <div className="pointer-events-none absolute top-3 left-1/2 z-[400] inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-ink shadow-md">
             <RotateCw size={12} className="animate-spin text-brand" /> Updating area...
           </div>
         ) : pendingBounds && onSearchBounds ? (
@@ -488,20 +527,33 @@ export function PropertyMapView({
             type="button"
             onClick={() => {
               const target = pendingBounds;
+              initialBoundsRef.current = target;
               setPendingBounds(null);
               onSearchBounds(target);
             }}
             className="absolute top-3 left-1/2 z-[400] inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-105 hover:bg-brand-hover"
           >
-            <RotateCw size={12} /> Search this map area
+            <RotateCw size={12} /> Search this area
           </button>
-        ) : (
-          <div className="pointer-events-none absolute top-3 right-3 z-[400] rounded-full border border-line bg-white/95 px-3 py-1 text-[11px] font-medium text-ink shadow-xs backdrop-blur-sm">
-            <span className="hidden sm:inline">
-              Map: {activeProvider === "mapbox" ? "MAPBOX DUSK" : activeProvider.toUpperCase()} ·{" "}
-            </span>
-            {mappable.length} pins
+        ) : mappable.length === 0 ? (
+          <div className="pointer-events-none absolute top-3 left-1/2 z-[400] whitespace-nowrap rounded-full border border-line bg-white/95 px-3.5 py-1.5 text-[11px] font-medium text-ink shadow-sm">
+            No pinned listings in this area
           </div>
+        ) : (
+          <div className="pointer-events-none absolute top-3 right-3 z-[400] rounded-full border border-line bg-white/95 px-3 py-1 text-[11px] font-medium text-ink shadow-xs">
+            {mappable.length} {mappable.length === 1 ? "pin" : "pins"}
+          </div>
+        )}
+        {onSearchBounds && (
+          <label className="absolute bottom-3 left-3 z-[400] inline-flex items-center gap-2 rounded-full border border-line bg-white/95 px-3 py-1.5 text-[11px] font-medium text-ink shadow-sm">
+            <input
+              type="checkbox"
+              checked={autoMoveEnabled}
+              onChange={(e) => setAutoMoveEnabled(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-brand"
+            />
+            <span>Search as I move</span>
+          </label>
         )}
       </div>
     </div>

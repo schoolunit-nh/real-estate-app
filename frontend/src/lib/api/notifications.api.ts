@@ -1,3 +1,4 @@
+import type { NotificationPreferences } from "../../types";
 import { apiRequest, buildQuery } from "./client";
 
 export interface NotificationItem {
@@ -12,10 +13,23 @@ export interface NotificationItem {
 }
 
 export const notificationsApi = {
-  list: (unreadOnly = false) =>
-    apiRequest<NotificationItem[]>(
-      `/api/notifications${buildQuery({ unread_only: unreadOnly || undefined })}`,
-    ),
+  list: (params: boolean | { unreadOnly?: boolean; category?: string; limit?: number; offset?: number } = false) => {
+    const opts = typeof params === "boolean" ? { unreadOnly: params } : params;
+    return apiRequest<NotificationItem[]>(
+      `/api/notifications${buildQuery({
+        unread_only: opts.unreadOnly || undefined,
+        category: opts.category || undefined,
+        limit: opts.limit,
+        offset: opts.offset,
+      })}`,
+    );
+  },
+  getPreferences: () => apiRequest<NotificationPreferences>("/api/notifications/preferences"),
+  updatePreferences: (payload: Partial<NotificationPreferences>) =>
+    apiRequest<NotificationPreferences>("/api/notifications/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   markRead: (id: string) =>
     apiRequest<NotificationItem>(`/api/notifications/${id}/read`, { method: "PATCH" }),
   markAllRead: () =>

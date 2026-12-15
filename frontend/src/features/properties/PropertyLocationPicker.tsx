@@ -270,7 +270,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
             setStatusNote(`Filled from map: ${detected.label}`);
           } else {
             setStatusNote(
-              "Area filled from map (street name unavailable on OSM here - type street manually).",
+              "Area filled from map. Enter the street name manually.",
             );
           }
         } else {
@@ -825,7 +825,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
         setStatusNote(`Pinned to ${matched.label}`);
       } else {
         setStatusNote(
-          `Exact house number not in OpenStreetMap - pinned to ${matched.label}. Drag pin to fine-tune.`,
+          `Pinned near ${matched.label}. Drag the pin to fine-tune the exact spot.`,
         );
       }
     } catch {
@@ -847,7 +847,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
       setStatusNote(`Applied ${pinDetected.label} to fields`);
     } else {
       setStatusNote(
-        "Applied area & state from pin (no OSM street name here - enter street manually).",
+        "Applied area and state from pin. Enter the street name manually.",
       );
     }
   }

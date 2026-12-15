@@ -49,6 +49,22 @@ export const propertiesApi = {
       typeof params === "string" ? { status: params || undefined } : (params ?? {});
     return apiRequest<Property[]>(`/api/properties/mine${buildQuery(query)}`);
   },
+  listIncomingLandlordLinks: () =>
+    apiRequest<Property[]>("/api/properties/landlord-requests/incoming"),
+  respondLandlordLink: (id: string, payload: { decision: "approve" | "reject"; notes?: string }) =>
+    apiRequest<PropertyDetail>(`/api/properties/${id}/landlord-link/respond`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listIncomingAgentLinks: () =>
+    apiRequest<Property[]>("/api/properties/agent-requests/incoming"),
+  respondAgentLink: (id: string, payload: { decision: "approve" | "reject"; notes?: string }) =>
+    apiRequest<PropertyDetail>(`/api/properties/${id}/agent-link/respond`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  extendDraft: (id: string) =>
+    apiRequest<PropertyDetail>(`/api/properties/${id}/extend-draft`, { method: "POST" }),
   listAdminAll: (
     params: { status?: string; listing_type?: string; q?: string; limit?: number; offset?: number } = {},
   ) =>
@@ -90,7 +106,11 @@ export const propertiesApi = {
       method: "POST",
       body: JSON.stringify({ reason }),
     }),
-  restore: (id: string, target_status: "published" | "pending_review" = "published", notes = "") =>
+  restore: (
+    id: string,
+    target_status: "published" | "pending_review" | "changes_requested" = "published",
+    notes = "",
+  ) =>
     apiRequest<PropertyDetail>(`/api/properties/${id}/restore`, {
       method: "POST",
       body: JSON.stringify({ target_status, notes }),

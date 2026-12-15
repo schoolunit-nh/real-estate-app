@@ -27,7 +27,7 @@ export async function enableFcmWebPush(): Promise<{ ok: boolean; message: string
   if (!config || !vapidKey) {
     return {
       ok: false,
-      message: "FCM Web Push is not configured yet (set VITE_FIREBASE_* env vars).",
+      message: "Browser push notifications are currently unavailable.",
     };
   }
   const supported = await isSupported().catch(() => false);
@@ -49,7 +49,7 @@ export async function enableFcmWebPush(): Promise<{ ok: boolean; message: string
   });
 
   if (!token) {
-    return { ok: false, message: "Could not obtain an FCM device token." };
+    return { ok: false, message: "Could not enable browser push notifications right now. Please try again." };
   }
 
   await notificationsApi.registerPushToken(token, navigator.userAgent.slice(0, 60));

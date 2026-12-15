@@ -1,159 +1,142 @@
-import {
-  ArrowRight,
-  CalendarCheck2,
-  Compass,
-  Scale,
-  Search,
-  Sparkles,
-  Target,
-} from "lucide-react";
 import { Link } from "react-router-dom";
-import { JajaRentMark } from "../../components/ui";
 
-const KEY_PILLARS = [
+const PLATFORM_CAPABILITIES = [
   {
-    icon: Search,
-    title: "Browse & compare",
-    body: "Browse homes for sale or rent and compare prices and locations side by side before travelling.",
+    title: "Compare before you travel",
+    body: "Review asking prices in Naira, agency and legal fee breakdowns, room photos, and exact neighbourhoods side by side.",
   },
   {
-    icon: CalendarCheck2,
-    title: "Contact listers directly",
-    body: "Reach the seller, landlord, or agent behind a listing to ask questions or arrange a viewing.",
+    title: "Check title status upfront",
+    body: "Each listing states its title document such as Certificate of Occupancy, Governor's Consent, or Registered Survey, along with whether our desk verified the file.",
   },
   {
-    icon: Scale,
-    title: "Reach active home-seekers",
-    body: "Sellers, landlords, and agents can list properties and connect with people actively looking for a home.",
+    title: "Book viewings and message directly",
+    body: "Message the agent or landlord behind a listing, agree on an in-person or video walkthrough time, and keep offers and receipts in one record.",
+  },
+  {
+    title: "Tools for landlords and licensed agents",
+    body: "Publish property drafts with clear fee terms, confirm partner representation requests, respond to viewings, and earn verified customer reviews.",
   },
 ];
 
 export function AboutPage() {
   return (
-    <div className="mx-auto max-w-7xl space-y-12 px-4 py-8 pb-20 sm:px-6 lg:px-8 lg:py-12">
-      {/* 1. Hero Banner */}
-      <section className="rounded-[2rem] bg-brand p-8 text-white sm:p-12">
-        <div className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-brand-orange">
-          <JajaRentMark size={28} showBackground={false} />
-          <span>About JajaRent</span>
-        </div>
-        <h1 className="mt-4 max-w-3xl font-display text-3xl font-semibold tracking-tight sm:text-5xl lg:leading-[1.08]">
-          Making the search for homes in Nigeria simpler.
-        </h1>
-        <p className="mt-5 max-w-3xl text-sm leading-relaxed text-white/85 sm:text-base">
-          Finding a home to buy or rent in Nigeria can mean scrolling through social media, calling
-          different agents and travelling to view homes that don&rsquo;t suit your needs. We
-          created JajaRent to make that search simpler.
-        </p>
-      </section>
-
-      {/* 2. How JajaRent Works / Story */}
-      <section className="grid gap-8 lg:grid-cols-12 lg:items-start">
-        <div className="space-y-4 rounded-3xl border border-line bg-white p-7 sm:p-9 lg:col-span-7">
-          <h2 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Built for buyers, renters, sellers, landlords &amp; agents
-          </h2>
-          <p className="text-sm leading-relaxed text-ink-muted sm:text-base">
-            JajaRent is a property app that connects buyers with sellers and renters with landlords
-            and agents. You can browse homes for sale or rent, compare prices and locations, and
-            contact the person behind a listing to ask questions or arrange a viewing. Sellers,
-            landlords and agents can list their properties and reach people who are actively looking
-            for a home.
-          </p>
-          <p className="text-sm leading-relaxed text-ink-muted sm:text-base">
-            Our purpose is to give buyers and renters a clearer picture of what&rsquo;s available
-            before they spend time and money on viewings. Whether you&rsquo;re buying your first
-            home, moving to a new city or looking for more space for your family, JajaRent helps
-            you narrow down your options and take the next step with confidence.
+    <div className="mx-auto max-w-6xl px-4 py-8 pb-16 sm:px-6 sm:py-12 lg:px-8">
+      {/* 1. Editorial opening + architectural photography */}
+      <section className="pb-12 sm:pb-16">
+        <div className="max-w-3xl">
+          <p className="text-sm font-medium text-brand">About JajaRent</p>
+          <h1 className="mt-3 font-display text-3xl leading-[1.08] font-semibold tracking-tight text-ink sm:text-5xl lg:text-[3.25rem] lg:leading-[1.05]">
+            Finding a home in Nigeria should not take weeks of guesswork.
+          </h1>
+          <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-muted sm:text-lg">
+            Looking for a place to buy or rent often means sifting through scattered social posts,
+            chasing phone numbers that never pick up, and travelling across town for homes that do
+            not match the photos. We built JajaRent to put pricing, title records, and direct
+            contact with the person representing a property on one clear page.
           </p>
         </div>
 
-        <div className="space-y-4 rounded-3xl border border-line bg-stone/60 p-6 sm:p-7 lg:col-span-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-faint">
-            How JajaRent Helps
-          </p>
-          <div className="space-y-3">
-            {KEY_PILLARS.map((pillar) => {
-              const Icon = pillar.icon;
-              return (
-                <div
-                  key={pillar.title}
-                  className="flex items-start gap-3.5 rounded-2xl border border-line bg-white p-4"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                    <Icon size={18} />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-semibold text-ink">{pillar.title}</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-ink-muted">{pillar.body}</p>
-                  </div>
-                </div>
-              );
-            })}
+        <div className="mt-8 grid gap-4 sm:mt-10 sm:grid-cols-12">
+          <div className="overflow-hidden rounded-2xl bg-stone sm:col-span-7">
+            <img
+              src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80"
+              alt="Modern residential house exterior with garden terrace"
+              className="h-56 w-full object-cover sm:h-72 lg:h-80"
+            />
+          </div>
+          <div className="overflow-hidden rounded-2xl bg-stone sm:col-span-5">
+            <img
+              src="https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?auto=format&fit=crop&w=900&q=80"
+              alt="Contemporary residence courtyard and glass facade"
+              className="h-56 w-full object-cover sm:h-72 lg:h-80"
+            />
           </div>
         </div>
       </section>
 
-      {/* 3. Our Vision & Our Mission */}
-      <section className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-3xl border border-line bg-white p-7 sm:p-8">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-soft text-brand">
-            <Compass size={20} />
-          </span>
-          <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight text-ink">
-            Our Vision
+      {/* 2. Flat hairline-divided product breakdown (zero nested boxes) */}
+      <section className="grid gap-8 border-t border-line py-12 sm:py-16 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-5">
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            What we built instead
           </h2>
+          <p className="mt-4 text-sm leading-relaxed text-ink-muted sm:text-base">
+            Buyers, renters, landlords, and agents all need the same facts before a viewing happens:
+            what the property actually costs upfront, what documents back it up, and who is
+            authorised to show it.
+          </p>
           <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
-            A future where buyers and renters across Nigeria can easily find homes that fit their
-            needs and budgets, sellers can connect with interested buyers, and landlords and agents
-            can reach the right tenants for their properties.
+            Every step from saving a shortlist to closing a deal stays documented so neither side is
+            left guessing.
           </p>
         </div>
 
-        <div className="rounded-3xl border border-line bg-white p-7 sm:p-8">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-orange/15 text-brand-orange-deep">
-            <Target size={20} />
-          </span>
-          <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight text-ink">
-            Our Mission
+        <div className="divide-y divide-line lg:col-span-7">
+          {PLATFORM_CAPABILITIES.map((item) => (
+            <div key={item.title} className="py-5 first:pt-0 last:pb-0">
+              <h3 className="text-base font-semibold text-ink">{item.title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{item.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Vision & Mission in clean typographic columns */}
+      <section className="grid gap-10 border-t border-line py-12 sm:py-16 md:grid-cols-2 md:gap-12">
+        <div>
+          <span className="block h-0.5 w-8 bg-brand" aria-hidden="true" />
+          <h2 className="mt-4 font-display text-2xl font-semibold tracking-tight text-ink">
+            Our vision
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
-            To make buying and renting homes in Nigeria simpler by giving people one place to browse
-            listings, compare prices and locations, and arrange viewings. We connect buyers with
-            sellers and help landlords and agents reach people who are actively looking for a home.
+            A property market across Nigeria where buyers and renters can find homes that genuinely
+            fit their budgets and neighbourhoods, and where landlords and licensed agents reach
+            serious people without wasted trips.
+          </p>
+        </div>
+
+        <div>
+          <span className="block h-0.5 w-8 bg-brand-orange-deep" aria-hidden="true" />
+          <h2 className="mt-4 font-display text-2xl font-semibold tracking-tight text-ink">
+            Our mission
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
+            To give everyone looking to buy, rent, or list a property one trustworthy place to
+            compare locations, verify paperwork status, book viewings, and move forward directly.
           </p>
         </div>
       </section>
 
-      {/* 4. 2029 Digital Goal Callout + CTA */}
-      <section className="flex flex-col justify-between gap-8 rounded-3xl bg-brand p-8 text-white sm:p-10 lg:flex-row lg:items-center">
-        <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-orange/20 px-3 py-1 text-xs font-semibold text-brand-orange">
-            <Sparkles size={13} /> 2029 Digital Goal
-          </span>
-          <h2 className="mt-4 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            Making Nigeria&rsquo;s home search fully digital by 2029
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-white/80 sm:text-base">
-            By the end of 2029, our goal is to make the search for homes to buy or rent in Nigeria
-            fully digital. We want people to be able to discover properties, compare their options
-            and make enquiries online, changing how people find homes across the country.
-          </p>
-        </div>
+      {/* 4. Single Forest Green anchor CTA band */}
+      <section className="rounded-3xl bg-brand p-7 text-white sm:p-12">
+        <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
+          <div className="max-w-2xl">
+            <p className="text-sm font-semibold text-brand-orange">2029 digital goal</p>
+            <h2 className="mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+              Making Nigeria&rsquo;s home search digital by 2029
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-white/85 sm:text-base">
+              By the end of 2029, our goal is for house hunting across Nigeria to happen cleanly
+              online, from checking verified property titles and Naira fees to booking viewings and
+              recording completed deals.
+            </p>
+          </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <Link
-            to="/properties"
-            className="inline-flex items-center gap-2 rounded-full bg-brand-orange px-5 py-3 text-xs font-semibold text-brand transition-colors hover:bg-[#ffa864]"
-          >
-            Browse Homes <ArrowRight size={14} />
-          </Link>
-          <Link
-            to="/register?role=landlord"
-            className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-3 text-xs font-semibold text-white transition-colors hover:bg-white/20"
-          >
-            List Your Property
-          </Link>
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <Link
+              to="/properties"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft"
+            >
+              Browse homes
+            </Link>
+            <Link
+              to="/register?role=landlord"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/30 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/10"
+            >
+              List a property
+            </Link>
+          </div>
         </div>
       </section>
     </div>

@@ -17,6 +17,10 @@ export type PropertyStatus =
 export type TitleVerificationStatus = "unverified" | "pending" | "verified" | "rejected";
 export type ListingTier = "free" | "basic_sale" | "featured_sale" | "premium_sale";
 export type TierPaymentStatus = "not_required" | "pending_payment" | "paid" | "failed";
+export type FeeMode = "percent" | "fixed";
+export type InspectionPolicyMode = "optional" | "required" | "disabled";
+export type LandlordLinkStatus = "none" | "pending_approval" | "approved" | "rejected";
+export type AgentLinkStatus = "none" | "pending_approval" | "approved" | "rejected";
 
 export interface PropertyPhoto {
   url: string;
@@ -48,9 +52,19 @@ export interface Property {
   price_ngn: number;
   rent_period: RentPeriod;
   agency_fee_ngn: number;
+  agency_fee_mode?: FeeMode;
+  agency_fee_pct?: number | null;
   legal_fee_ngn: number;
+  legal_fee_mode?: FeeMode;
+  legal_fee_pct?: number | null;
   caution_fee_ngn: number;
+  caution_fee_mode?: FeeMode;
+  caution_fee_pct?: number | null;
   service_charge_ngn: number;
+  service_charge_mode?: FeeMode;
+  service_charge_pct?: number | null;
+  inspection_fee_ngn?: number;
+  inspection_mode?: InspectionPolicyMode;
   total_initial_ngn: number;
   state: string;
   city: string;
@@ -82,12 +96,22 @@ export interface Property {
   created_by_id: string;
   landlord_id?: string | null;
   agent_id?: string | null;
+  landlord_link_status?: LandlordLinkStatus;
+  landlord_mandate_url?: string | null;
+  landlord_link_requested_by_id?: string | null;
+  landlord_link_decided_at?: string | null;
+  agent_link_status?: AgentLinkStatus;
+  agent_link_requested_by_id?: string | null;
+  agent_link_decided_at?: string | null;
   status: PropertyStatus;
   review_notes?: string | null;
   reviewed_by_id?: string | null;
   reviewed_at?: string | null;
   submitted_at?: string | null;
   published_at?: string | null;
+  has_pending_edit?: boolean;
+  pending_edit_json?: Record<string, unknown> | null;
+  draft_expires_at?: string | null;
   is_featured: boolean;
   views_count: number;
   created_at: string;
@@ -184,9 +208,19 @@ export interface PropertyPayload {
   price_ngn: number;
   rent_period: RentPeriod;
   agency_fee_ngn: number;
+  agency_fee_mode?: FeeMode;
+  agency_fee_pct?: number | null;
   legal_fee_ngn: number;
+  legal_fee_mode?: FeeMode;
+  legal_fee_pct?: number | null;
   caution_fee_ngn: number;
+  caution_fee_mode?: FeeMode;
+  caution_fee_pct?: number | null;
   service_charge_ngn: number;
+  service_charge_mode?: FeeMode;
+  service_charge_pct?: number | null;
+  inspection_fee_ngn?: number;
+  inspection_mode?: InspectionPolicyMode;
   state: string;
   city: string;
   area: string;
@@ -206,6 +240,7 @@ export interface PropertyPayload {
   title_document_type: string;
   title_document_url?: string | null;
   landlord_id?: string | null;
+  landlord_mandate_url?: string | null;
   agent_id?: string | null;
   submit_for_review?: boolean;
 }

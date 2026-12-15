@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Building2, ChevronDown, ChevronUp, LayoutGrid, Map as MapIcon, RefreshCw, SlidersHorizontal, WifiOff } from "lucide-react";
+import { Building2, ChevronDown, ChevronUp, LayoutGrid, Map as MapIcon, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { EmptyState } from "../../components/ui";
 import {
@@ -31,6 +31,8 @@ export function ListingsPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [isRefreshingMap, setIsRefreshingMap] = useState(false);
+  const [savingSearch, setSavingSearch] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -40,6 +42,7 @@ export function ListingsPage() {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const sheetDragState = useRef<{ startY: number; startTranslate: number; moved: boolean } | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const requestSeqRef = useRef(0);
   const [viewNotice, setViewNotice] = useState("");
 
   useEffect(() => {
@@ -52,7 +55,6 @@ export function ListingsPage() {
 
   const getSnapTranslatePercent = (snap: "peek" | "half" | "expanded") =>
     snap === "expanded" ? 0 : snap === "half" ? 46 : 89;
-  const [offlineBanner, setOfflineBanner] = useState(false);
 
   const filters: PropertyFilters = {
     listing_type: searchParams.get("listing_type") || undefined,
@@ -83,27 +85,44 @@ export function ListingsPage() {
     filters.sw_lat !== undefined &&
     filters.sw_lng !== undefined;
 
+  const hasAnyActiveFilter = Boolean(
+    filters.listing_type ||
+      filters.property_type ||
+      filters.state ||
+      filters.area ||
+      filters.bedrooms ||
+      filters.min_price !== undefined ||
+      filters.max_price !== undefined ||
+      filters.furnishing ||
+      filters.title_verified ||
+      filters.q ||
+      filters.place_label ||
+      hasBoundsFilter,
+  );
+
   const queryKey = searchParams.toString() || "all";
 
   const loadListings = useCallback(async () => {
-    const softMapRefresh = viewMode === "map" && hasBoundsFilter && items.length > 0;
-    if (softMapRefresh) {
+    const seq = ++requestSeqRef.current;
+    const inMapMode = viewMode === "map";
+    if (inMapMode) {
       setIsRefreshingMap(true);
     } else {
       setLoading(true);
     }
+    setLoadError("");
     try {
       const res = await propertiesApi.searchPublic({
         ...filters,
         page: 1,
         page_size: PAGE_SIZE,
       });
+      if (seq !== requestSeqRef.current) return;
       setResponse(res);
       setItems(res.items);
       setPage(res.page ?? 1);
       setTotalCount(res.total ?? res.items.length);
       setHasMore(Boolean(res.has_more));
-      setOfflineBanner(false);
       if (res.items.length > 0) {
         cachePropertiesSnapshot(queryKey, res.items);
       }
@@ -114,17 +133,21 @@ export function ListingsPage() {
           listing_type: filters.listing_type,
         });
       }
-    } catch {
+    } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       const cached = readListingsCache<Property[]>(queryKey);
-      if (cached?.data) {
+      if (cached?.data && cached.data.length > 0) {
         setItems(cached.data);
         setTotalCount(cached.data.length);
         setHasMore(false);
+      } else {
+        setLoadError(err instanceof Error ? err.message : "Could not load properties right now.");
       }
-      setOfflineBanner(true);
     } finally {
-      setLoading(false);
-      setIsRefreshingMap(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+        setIsRefreshingMap(false);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
@@ -159,7 +182,6 @@ export function ListingsPage() {
     void loadListings();
   }, [loadListings]);
 
-  // Infinite scroll sentinel observer (works in List view, Desktop Split Map, and Mobile Bottom Sheet)
   useEffect(() => {
     const sentinel = loadMoreRef.current;
     if (!sentinel || !hasMore) return;
@@ -175,7 +197,6 @@ export function ListingsPage() {
     return () => observer.disconnect();
   }, [hasMore, loadMore, viewMode, isDesktop, sheetSnap, items.length]);
 
-  // Resume pending save / alert action after sign-in
   useEffect(() => {
     if (!user) return;
     const peeked = peekPendingAction();
@@ -185,11 +206,11 @@ export function ListingsPage() {
       if (!action) return;
       propertiesApi
         .createAlert({ filters: (action.payload?.filters as Record<string, unknown>) ?? {} })
-        .then(() => setViewNotice("Signed in - your search alert is confirmed!"))
+        .then(() => setViewNotice("Signed in. Your search alert is saved in your Account Portal."))
         .catch((err) =>
           setViewNotice(err instanceof Error ? err.message : "Could not save search alert"),
         );
-    } else if (peeked.type === "save_property" && peeked.returnTo.startsWith("/properties?")) {
+    } else if (peeked.type === "save_property" && peeked.returnTo.startsWith("/properties")) {
       const action = consumePendingAction("save_property");
       if (typeof action?.payload?.propertyId === "string") {
         const pid = action.payload.propertyId;
@@ -197,9 +218,9 @@ export function ListingsPage() {
           .saveProperty(pid)
           .then(() => {
             setItems((prev) => prev.map((p) => (p.id === pid ? { ...p, is_saved: true } : p)));
-            setViewNotice("Signed in - listing saved to your Customer Portal!");
+            setViewNotice("Signed in. Listing saved to your Account Portal.");
           })
-          .catch(() => { });
+          .catch(() => {});
       }
     }
   }, [user]);
@@ -244,13 +265,16 @@ export function ListingsPage() {
       navigate("/login", { state: { from: returnTo } });
       return;
     }
+    setSavingSearch(true);
     try {
       await propertiesApi.createAlert({
         filters: filters as Record<string, unknown>,
       });
-      setViewNotice("Search alert saved! You'll be notified when matching properties publish.");
+      setViewNotice("Search saved. We will notify you when matching properties publish.");
     } catch (err) {
       setViewNotice(err instanceof Error ? err.message : "Could not save search alert");
+    } finally {
+      setSavingSearch(false);
     }
   }
 
@@ -262,30 +286,60 @@ export function ListingsPage() {
     updateFilters(next);
   }
 
+  function handleMapBoundsSearch(bounds: {
+    ne_lat: number;
+    ne_lng: number;
+    sw_lat: number;
+    sw_lng: number;
+  }) {
+    updateFilters({
+      ...filters,
+      state: undefined,
+      city: undefined,
+      area: undefined,
+      lat: undefined,
+      lng: undefined,
+      radius_km: undefined,
+      place_label: undefined,
+      ...bounds,
+    });
+  }
+
+  const mapEmptyPane = (
+    <EmptyState
+      variant="search"
+      title="No properties in this map area"
+      description="Zoom out, pan to a nearby neighbourhood, or clear your active filters."
+      action={
+        <button
+          type="button"
+          onClick={() => setSearchParams({})}
+          className="btn-primary px-4 py-2 text-xs"
+        >
+          Reset Filters
+        </button>
+      }
+      secondaryAction={
+        <button
+          type="button"
+          onClick={() => void handleSetAlert()}
+          className="btn-tertiary px-4 py-2 text-xs"
+        >
+          Save Search Alert
+        </button>
+      }
+    />
+  );
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {offlineBanner && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-          <span className="flex items-center gap-2 font-medium">
-            <WifiOff size={14} /> Offline or slow connection - showing cached listings. Your filters are preserved.
-          </span>
-          <button
-            type="button"
-            onClick={() => void loadListings()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-amber-900 px-3 py-1 text-[11px] font-medium text-white"
-          >
-            <RefreshCw size={12} /> Retry
-          </button>
-        </div>
-      )}
-
       {viewNotice && (
         <div className="mb-5 flex items-center justify-between gap-2 rounded-2xl border border-line bg-stone px-4 py-2.5 text-xs text-ink">
           <span>{viewNotice}</span>
           <button
             type="button"
             onClick={() => setViewNotice("")}
-            className="text-[11px] font-semibold underline"
+            className="text-xs font-semibold underline"
           >
             Dismiss
           </button>
@@ -305,12 +359,14 @@ export function ListingsPage() {
         priceSwapped={response?.price_swapped ?? false}
         areaNotFound={response?.area_not_found ?? false}
         areaSuggestions={response?.area_suggestions ?? []}
+        onSaveSearch={hasAnyActiveFilter ? () => void handleSetAlert() : undefined}
+        savingSearch={savingSearch}
       />
 
       <div className="mt-5 mb-5 flex items-center justify-between">
         <p className="text-xs font-medium text-ink-muted">
-          {loading
-            ? "Searching available properties..."
+          {loading || isRefreshingMap
+            ? "Updating properties..."
             : totalCount > items.length
               ? `Showing ${items.length} of ${totalCount} properties`
               : `${totalCount || items.length} ${(totalCount || items.length) === 1 ? "property" : "properties"} available`}
@@ -318,44 +374,25 @@ export function ListingsPage() {
         </p>
       </div>
 
-      {loading ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="skeleton-shimmer h-80 rounded-3xl" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        response?.closest_options ? (
-          <ClosestOptionsPanel
-            filters={filters}
-            bundle={response.closest_options}
-            onSetAlert={handleSetAlert}
-            onApplyFilterRelax={handleApplyRelaxedFilter}
-            onRestoreOriginalSearch={() => setFiltersOpen(true)}
-            onToggleSave={handleToggleSave}
-          />
-        ) : (
-          <EmptyState
-            icon={<Building2 size={22} />}
-            title="No matching properties"
-            description="Try clearing a district or bedroom filter to explore more listings."
-            action={
-              <button
-                type="button"
-                onClick={() => setSearchParams({})}
-                className="rounded-full bg-ink px-5 py-2 text-xs font-medium text-white"
-              >
-                Clear All Filters
-              </button>
-            }
-          />
-        )
+      {loadError && !loading && items.length === 0 ? (
+        <EmptyState
+          icon={<Building2 size={22} />}
+          title="Could not load properties"
+          description={loadError}
+          action={
+            <button
+              type="button"
+              onClick={() => void loadListings()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-hover"
+            >
+              <RefreshCw size={13} /> Retry
+            </button>
+          }
+        />
       ) : viewMode === "map" ? (
         !isDesktop ? (
-          /* Mobile Full-Viewport Airbnb Map + 60fps GPU-accelerated Draggable Bottom Sheet */
           <div className="fixed inset-x-0 top-16 bottom-14 z-30 flex flex-col overflow-hidden bg-canvas">
-            {/* Compact Mobile Map Header Bar */}
-            <div className="flex items-center justify-between gap-2 border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur-md">
+            <div className="flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-2.5">
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-ink">
                   {filters.place_label || filters.area || filters.state || "All Nigeria"}
@@ -369,39 +406,26 @@ export function ListingsPage() {
                 <button
                   type="button"
                   onClick={() => setFiltersOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-xs font-medium text-ink"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-xs font-medium text-ink"
                 >
                   <SlidersHorizontal size={13} /> Filters
                 </button>
               </div>
             </div>
 
-            {/* Full-bleed Map Area + GPU-composited Bottom Sheet */}
             <div className="relative flex-1 min-h-0 overflow-hidden">
               <PropertyMapView
                 properties={items}
                 rounded={false}
                 heightClassName="h-full"
-                autoSearchOnMove
+                autoSearchOnMove={false}
                 preserveViewport={hasBoundsFilter}
                 isFetching={isRefreshingMap || loadingMore}
                 onFallbackToList={(reason) => {
                   setViewNotice(reason);
                   setViewMode("list");
                 }}
-                onSearchBounds={(bounds) => {
-                  updateFilters({
-                    ...filters,
-                    state: undefined,
-                    city: undefined,
-                    area: undefined,
-                    lat: undefined,
-                    lng: undefined,
-                    radius_km: undefined,
-                    place_label: undefined,
-                    ...bounds,
-                  });
-                }}
+                onSearchBounds={handleMapBoundsSearch}
               />
 
               <div
@@ -489,15 +513,19 @@ export function ListingsPage() {
                     sheetSnap === "half" ? "pb-[46dvh]" : "pb-24"
                   }`}
                 >
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {items.map((prop) => (
-                      <PropertyCard
-                        key={prop.id}
-                        property={prop}
-                        onToggleSave={handleToggleSave}
-                      />
-                    ))}
-                  </div>
+                  {items.length === 0 && !loading ? (
+                    mapEmptyPane
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {items.map((prop) => (
+                        <PropertyCard
+                          key={prop.id}
+                          property={prop}
+                          onToggleSave={handleToggleSave}
+                        />
+                      ))}
+                    </div>
+                  )}
                   {hasMore && (
                     <div ref={loadMoreRef} className="mt-5 flex justify-center">
                       <button
@@ -516,18 +544,27 @@ export function ListingsPage() {
             </div>
           </div>
         ) : (
-          /* Desktop Split Map */
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="space-y-6 lg:col-span-7">
-              <div className="grid gap-5 sm:grid-cols-2">
-                {items.map((prop) => (
-                  <PropertyCard
-                    key={prop.id}
-                    property={prop}
-                    onToggleSave={handleToggleSave}
-                  />
-                ))}
-              </div>
+              {loading && items.length === 0 ? (
+                <div className="grid gap-5 sm:grid-cols-2">
+                  {[1, 2, 3, 4].map((n) => (
+                    <div key={n} className="skeleton-shimmer h-80 rounded-3xl" />
+                  ))}
+                </div>
+              ) : items.length === 0 ? (
+                mapEmptyPane
+              ) : (
+                <div className="grid gap-5 sm:grid-cols-2">
+                  {items.map((prop) => (
+                    <PropertyCard
+                      key={prop.id}
+                      property={prop}
+                      onToggleSave={handleToggleSave}
+                    />
+                  ))}
+                </div>
+              )}
               {hasMore && (
                 <div ref={loadMoreRef} className="flex justify-center pt-2">
                   <button
@@ -547,29 +584,50 @@ export function ListingsPage() {
             <div className="self-start lg:sticky lg:top-24 lg:col-span-5">
               <PropertyMapView
                 properties={items}
-                autoSearchOnMove
+                autoSearchOnMove={false}
                 preserveViewport={hasBoundsFilter}
                 isFetching={isRefreshingMap || loadingMore}
                 onFallbackToList={(reason) => {
                   setViewNotice(reason);
                   setViewMode("list");
                 }}
-                onSearchBounds={(bounds) => {
-                  updateFilters({
-                    ...filters,
-                    state: undefined,
-                    city: undefined,
-                    area: undefined,
-                    lat: undefined,
-                    lng: undefined,
-                    radius_km: undefined,
-                    place_label: undefined,
-                    ...bounds,
-                  });
-                }}
+                onSearchBounds={handleMapBoundsSearch}
               />
             </div>
           </div>
+        )
+      ) : loading ? (
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="skeleton-shimmer h-80 rounded-3xl" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        response?.closest_options ? (
+          <ClosestOptionsPanel
+            filters={filters}
+            bundle={response.closest_options}
+            onSetAlert={handleSetAlert}
+            onApplyFilterRelax={handleApplyRelaxedFilter}
+            onRestoreOriginalSearch={() => setFiltersOpen(true)}
+            onClearAll={() => setSearchParams({})}
+            onToggleSave={handleToggleSave}
+          />
+        ) : (
+          <EmptyState
+            variant="search"
+            title="No matching properties"
+            description="Try clearing a district or bedroom filter to explore more listings."
+            action={
+              <button
+                type="button"
+                onClick={() => setSearchParams({})}
+                className="btn-primary px-5 py-2.5 text-xs"
+              >
+                Clear All Filters
+              </button>
+            }
+          />
         )
       ) : (
         <div className="space-y-8">
@@ -600,15 +658,14 @@ export function ListingsPage() {
         </div>
       )}
 
-      {/* Floating Airbnb-style Map / List Toggle Pill on Mobile */}
-      {!loading && items.length > 0 && (
+      {!loading && (items.length > 0 || viewMode === "map") && (
         <button
           type="button"
           onClick={() => {
             setViewMode((prev) => (prev === "list" ? "map" : "list"));
             setSheetSnap("half");
           }}
-          className="fixed bottom-18 left-1/2 z-[35] inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs font-semibold text-white shadow-2xl transition-transform active:scale-95 lg:hidden"
+          className="fixed bottom-18 left-1/2 z-[35] inline-flex h-11 -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-5 text-xs font-semibold text-white shadow-2xl transition-transform active:scale-95 lg:hidden"
         >
           {viewMode === "list" ? (
             <>

@@ -6,6 +6,7 @@ from sqlmodel import Session
 from ..models.property import Property
 from ..models.user import User
 from .anchor_data import backfill_seeded_galleries, seed_anchor_data
+from .funnel_events import seed_funnel_events
 from .catalog_abuja import ABUJA_SPECS
 from .catalog_lagos import LAGOS_SPECS
 from .catalog_regional import REGIONAL_SPECS
@@ -67,6 +68,7 @@ def seed_data(session: Session) -> Dict[str, Any]:
 
     review_counts = seed_reviews_and_ops(session, now)
     rec_counts = seed_recommendation_fixtures(session, now)
+    funnel_events_added = seed_funnel_events(session, now)
 
     session.commit()
 
@@ -79,4 +81,5 @@ def seed_data(session: Session) -> Dict[str, Any]:
         "catalog_properties_added": catalog_added,
         "reviews_and_ops": review_counts,
         "recommendations": rec_counts,
+        "funnel_events_added": funnel_events_added,
     }
