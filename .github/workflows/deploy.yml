@@ -1,0 +1,231 @@
+name: Verify and Deploy to cPanel
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify backend & build frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt httpx
+
+      - name: Verify Passenger WSGI entrypoint & backend tests
+        working-directory: backend
+        run: |
+          python -c "import passenger_wsgi; assert callable(passenger_wsgi.application)"
+          python -m unittest discover -s tests
+
+      - name: Validate cPanel deploy shell script syntax
+        run: bash -n backend/scripts/cpanel_deploy.sh
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Build static frontend
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api.jajarent.com' }}
+          VITE_CDN_URL: ${{ vars.VITE_CDN_URL || '' }}
+          VITE_MAP_PROVIDER: ${{ vars.VITE_MAP_PROVIDER || 'osm' }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY || '' }}
+          VITE_MAPBOX_TOKEN: ${{ vars.VITE_MAPBOX_TOKEN || '' }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || '' }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN || '' }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID || '' }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID || '' }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID || '' }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY || '' }}
+        run: npm run build
+
+      - name: Upload built frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          include-hidden-files: true
+          retention-days: 1
+
+  deploy:
+    name: Push to cPanel and verify deployment
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download built frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Verify static bundle files
+        run: |
+          test -f frontend/dist/index.html
+          test -f frontend/dist/.htaccess
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.CPANEL_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/cpanel_key
+          chmod 600 ~/.ssh/cpanel_key
+
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            chmod 600 ~/.ssh/known_hosts
+          fi
+
+      - name: Deploy static frontend to cPanel public_html
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          EXPECTED_SHA: ${{ github.sha }}
+          HAS_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS != '' }}
+        run: |
+          PORT="${CPANEL_PORT:-22}"
+          STRICT_CHECK="accept-new"
+          if [ "$HAS_KNOWN_HOSTS" = "true" ]; then
+            STRICT_CHECK="yes"
+          fi
+
+          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=$STRICT_CHECK"
+
+          rsync -rlvz --delete --no-perms --omit-dir-times \
+            --exclude='.well-known/' \
+            --exclude='cgi-bin/' \
+            --exclude='error_log' \
+            --exclude='.htaccess.bak' \
+            --exclude='api.jajarent.com/' \
+            -e "$SSH_CMD" \
+            frontend/dist/ \
+            "$CPANEL_USER@$CPANEL_HOST:/home/$CPANEL_USER/public_html/"
+
+          $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+            "printf '{\"commit\":\"%s\",\"deployed_at\":\"%s\"}\n' '$EXPECTED_SHA' \"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\" > \"\$HOME/public_html/.deploy-status.json\""
+
+      - name: Push commit to cPanel Git Version Control
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_REPO_PATH: ${{ vars.CPANEL_REPO_PATH }}
+          HAS_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS != '' }}
+        run: |
+          PORT="${CPANEL_PORT:-22}"
+          REPO_PATH="${CPANEL_REPO_PATH:-real-estate-app}"
+          STRICT_CHECK="accept-new"
+          if [ "$HAS_KNOWN_HOSTS" = "true" ]; then
+            STRICT_CHECK="yes"
+          fi
+
+          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=$STRICT_CHECK"
+
+          # Ensure cPanel's non-bare repo accepts pushes to the checked-out branch
+          $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+            "git -C \"\$HOME/repositories/$REPO_PATH\" config receive.denyCurrentBranch updateInstead"
+
+          # Push to cPanel; cPanel's built-in post-receive hook automatically runs .cpanel.yml
+          GIT_SSH_COMMAND="$SSH_CMD" git push \
+            "ssh://$CPANEL_USER@$CPANEL_HOST:$PORT/home/$CPANEL_USER/repositories/$REPO_PATH" \
+            "HEAD:refs/heads/main"
+
+      - name: Wait for cPanel deployment confirmation & smoke test
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          EXPECTED_SHA: ${{ github.sha }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          API_URL: ${{ vars.API_URL }}
+          HAS_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS != '' }}
+        run: |
+          PORT="${CPANEL_PORT:-22}"
+          SITE="${SITE_URL:-https://jajarent.com}"
+          API="${API_URL:-https://api.jajarent.com}"
+          STRICT_CHECK="accept-new"
+          if [ "$HAS_KNOWN_HOSTS" = "true" ]; then
+            STRICT_CHECK="yes"
+          fi
+
+          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=$STRICT_CHECK"
+
+          echo "Waiting for cPanel .cpanel.yml to confirm commit $EXPECTED_SHA..."
+          CONFIRMED=0
+          for attempt in $(seq 1 36); do
+            STATUS=$($SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+              "cat \"\$HOME/api.jajarent.com/tmp/deploy-status.json\" 2>/dev/null || true")
+
+            if echo "$STATUS" | grep -q "\"commit\":\"$EXPECTED_SHA\""; then
+              echo "cPanel confirmed backend deployment: $STATUS"
+              CONFIRMED=1
+              break
+            fi
+
+            echo "Attempt $attempt/36: not yet confirmed (current: ${STATUS:-none})..."
+            sleep 5
+          done
+
+          if [ "$CONFIRMED" -ne 1 ]; then
+            echo "::error::cPanel did not confirm commit $EXPECTED_SHA within 3 minutes. Recent cPanel deploy logs:"
+            $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+              "ls -t \"\$HOME/.cpanel/logs\"/vc_* 2>/dev/null | head -n 1 | xargs -r tail -n 50" || true
+            echo "Recent Passenger logs (if present):"
+            $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+              "tail -n 30 \"\$HOME/api.jajarent.com/logs/passenger.log\" 2>/dev/null || true"
+            exit 1
+          fi
+
+          echo "Running live HTTP smoke checks..."
+          HEALTH=$(curl --fail --silent --show-error --location "${API%/}/api/health")
+          echo "API health response: $HEALTH"
+          echo "$HEALTH" | grep -q '"status":"ok"'
+
+          curl --fail --silent --show-error --location --output /dev/null "${SITE%/}/"
+          curl --fail --silent --show-error --location --output /dev/null "${SITE%/}/login"
+          echo "Live site confirmed healthy (HTTP 200 on ${API%/}/api/health, ${SITE%/}/, and ${SITE%/}/login)."

@@ -90,6 +90,12 @@ See [`docs/ARCHITECTURE_AND_API_STRATEGY.md`](docs/ARCHITECTURE_AND_API_STRATEGY
 
 ---
 
+## Deploying to cPanel (Git + SSH)
+
+See [`docs/CPANEL_DEPLOYMENT.md`](docs/CPANEL_DEPLOYMENT.md) for the complete step-by-step setup and GitHub Actions deployment workflow (static React/Vite frontend in `public_html/` + FastAPI Python App via Phusion Passenger on `api.jajarent.com`).
+
+---
+
 ####
 we need passlib with argon2 not just argon2
 we need to move the routes to it's own file

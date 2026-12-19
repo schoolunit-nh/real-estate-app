@@ -21,7 +21,7 @@ if config.config_file_name is not None:
 # Pull the DB URL from the same pydantic Settings the app uses, so
 # migrations always target whatever ROSTER_DATABASE_URL points at.
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 
 # target_metadata is used for 'autogenerate' support.
 target_metadata = SQLModel.metadata
