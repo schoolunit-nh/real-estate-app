@@ -137,7 +137,7 @@ jobs:
             STRICT_CHECK="yes"
           fi
 
-          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=$STRICT_CHECK"
+          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o LogLevel=ERROR -o StrictHostKeyChecking=$STRICT_CHECK"
 
           rsync -rlvz --delete --no-perms --omit-dir-times \
             --exclude='.well-known/' \
@@ -158,6 +158,7 @@ jobs:
           CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
           CPANEL_USER: ${{ secrets.CPANEL_USER }}
           CPANEL_REPO_PATH: ${{ vars.CPANEL_REPO_PATH }}
+          EXPECTED_SHA: ${{ github.sha }}
           HAS_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS != '' }}
         run: |
           PORT="${CPANEL_PORT:-22}"
@@ -167,28 +168,63 @@ jobs:
             STRICT_CHECK="yes"
           fi
 
-          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=$STRICT_CHECK"
+          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o LogLevel=ERROR -o StrictHostKeyChecking=$STRICT_CHECK"
 
-          # Ensure cPanel's non-bare repo accepts pushes to the checked-out branch
-          $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
-            "git -C \"\$HOME/repositories/$REPO_PATH\" config receive.denyCurrentBranch updateInstead"
+          # Configure non-bare repo and inspect state before pushing
+          PRE_STATE=$($SSH_CMD "$CPANEL_USER@$CPANEL_HOST" "
+            REPO=\"\$HOME/repositories/$REPO_PATH\"
+            git -C \"\$REPO\" config receive.denyCurrentBranch updateInstead
+            BEFORE_SHA=\$(git -C \"\$REPO\" rev-parse --verify refs/heads/main 2>/dev/null || echo none)
+            BEFORE_HEAD=\$(git -C \"\$REPO\" symbolic-ref -q HEAD 2>/dev/null || echo detached)
+            HAS_HOOK=no
+            if [ -x \"\$REPO/.git/hooks/post-receive\" ]; then HAS_HOOK=yes; fi
+            if ! git -C \"\$REPO\" rev-parse --verify HEAD >/dev/null 2>&1; then
+              git -C \"\$REPO\" symbolic-ref HEAD refs/heads/main
+            fi
+            echo \"BEFORE_SHA=\$BEFORE_SHA\"
+            echo \"BEFORE_HEAD=\$BEFORE_HEAD\"
+            echo \"HAS_HOOK=\$HAS_HOOK\"
+          ")
+          echo "$PRE_STATE"
+          BEFORE_SHA=$(echo "$PRE_STATE" | awk -F= '/^BEFORE_SHA=/{print $2}')
+          BEFORE_HEAD=$(echo "$PRE_STATE" | awk -F= '/^BEFORE_HEAD=/{print $2}')
+          HAS_HOOK=$(echo "$PRE_STATE" | awk -F= '/^HAS_HOOK=/{print $2}')
 
-          # Push to cPanel; cPanel's built-in post-receive hook automatically runs .cpanel.yml
+          # Push to cPanel; cPanel's post-receive hook runs .cpanel.yml when HEAD advances
           GIT_SSH_COMMAND="$SSH_CMD" git push \
             "ssh://$CPANEL_USER@$CPANEL_HOST:$PORT/home/$CPANEL_USER/repositories/$REPO_PATH" \
             "HEAD:refs/heads/main"
+
+          # Ensure main is checked out in the working tree
+          $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" "
+            REPO=\"\$HOME/repositories/$REPO_PATH\"
+            CUR_HEAD=\$(git -C \"\$REPO\" symbolic-ref -q HEAD 2>/dev/null || echo detached)
+            if [ \"\$CUR_HEAD\" != \"refs/heads/main\" ]; then
+              echo \"Switching remote HEAD from \$CUR_HEAD to main...\"
+              git -C \"\$REPO\" checkout -f main
+            fi
+          "
+
+          # Trigger deployment via cPanel UAPI when post-receive wouldn't have fired
+          if [ "$BEFORE_SHA" = "$EXPECTED_SHA" ] || [ "$BEFORE_HEAD" != "refs/heads/main" ] || [ "$HAS_HOOK" != "yes" ]; then
+            echo "Triggering cPanel VersionControlDeployment via UAPI (before_sha=$BEFORE_SHA, before_head=$BEFORE_HEAD, has_hook=$HAS_HOOK)..."
+            $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+              "uapi VersionControlDeployment create repository_root=\"\$HOME/repositories/$REPO_PATH\"" || true
+          fi
 
       - name: Wait for cPanel deployment confirmation & smoke test
         env:
           CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
           CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
           CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_REPO_PATH: ${{ vars.CPANEL_REPO_PATH }}
           EXPECTED_SHA: ${{ github.sha }}
           SITE_URL: ${{ vars.SITE_URL }}
           API_URL: ${{ vars.API_URL }}
           HAS_KNOWN_HOSTS: ${{ secrets.CPANEL_KNOWN_HOSTS != '' }}
         run: |
           PORT="${CPANEL_PORT:-22}"
+          REPO_PATH="${CPANEL_REPO_PATH:-real-estate-app}"
           SITE="${SITE_URL:-https://jajarent.com}"
           API="${API_URL:-https://api.jajarent.com}"
           STRICT_CHECK="accept-new"
@@ -196,10 +232,11 @@ jobs:
             STRICT_CHECK="yes"
           fi
 
-          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=$STRICT_CHECK"
+          SSH_CMD="ssh -i ~/.ssh/cpanel_key -p $PORT -o BatchMode=yes -o IdentitiesOnly=yes -o LogLevel=ERROR -o StrictHostKeyChecking=$STRICT_CHECK"
 
           echo "Waiting for cPanel .cpanel.yml to confirm commit $EXPECTED_SHA..."
           CONFIRMED=0
+          UAPI_FALLBACK_DONE=0
           for attempt in $(seq 1 36); do
             STATUS=$($SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
               "cat \"\$HOME/api.jajarent.com/tmp/deploy-status.json\" 2>/dev/null || true")
@@ -210,17 +247,34 @@ jobs:
               break
             fi
 
+            if [ "$attempt" -eq 4 ] && [ "$UAPI_FALLBACK_DONE" -eq 0 ]; then
+              VC_COUNT=$($SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+                "ls -1 \"\$HOME/.cpanel/logs\"/vc_* 2>/dev/null | wc -l || echo 0")
+              if [ "${VC_COUNT:-0}" -eq 0 ]; then
+                echo "No cPanel vc_* deploy log found yet; triggering UAPI fallback..."
+                $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
+                  "uapi VersionControlDeployment create repository_root=\"\$HOME/repositories/$REPO_PATH\"" || true
+                UAPI_FALLBACK_DONE=1
+              fi
+            fi
+
             echo "Attempt $attempt/36: not yet confirmed (current: ${STATUS:-none})..."
             sleep 5
           done
 
           if [ "$CONFIRMED" -ne 1 ]; then
-            echo "::error::cPanel did not confirm commit $EXPECTED_SHA within 3 minutes. Recent cPanel deploy logs:"
-            $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
-              "ls -t \"\$HOME/.cpanel/logs\"/vc_* 2>/dev/null | head -n 1 | xargs -r tail -n 50" || true
-            echo "Recent Passenger logs (if present):"
-            $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" \
-              "tail -n 30 \"\$HOME/api.jajarent.com/logs/passenger.log\" 2>/dev/null || true"
+            echo "::error::cPanel did not confirm commit $EXPECTED_SHA within 3 minutes. Diagnostics:"
+            $SSH_CMD "$CPANEL_USER@$CPANEL_HOST" "
+              echo '--- Remote repo status ---'
+              git -C \"\$HOME/repositories/$REPO_PATH\" status -sb 2>/dev/null || true
+              git -C \"\$HOME/repositories/$REPO_PATH\" rev-parse --short HEAD 2>/dev/null || true
+              echo '--- Recent vc_* log files ---'
+              ls -lt \"\$HOME/.cpanel/logs\"/vc_* 2>/dev/null | head -n 5 || true
+              echo '--- Latest vc_* log tail (80 lines) ---'
+              ls -t \"\$HOME/.cpanel/logs\"/vc_* 2>/dev/null | head -n 1 | xargs -r tail -n 80 || true
+              echo '--- Passenger log tail (30 lines) ---'
+              tail -n 30 \"\$HOME/api.jajarent.com/logs/passenger.log\" 2>/dev/null || true
+            " || true
             exit 1
           fi
 
