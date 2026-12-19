@@ -1,15 +1,18 @@
-a2wsgi>=1.10.0
-alembic>=1.14.0
-argon2-cffi>=23.1.0
-fastapi>=0.115.6
-passlib[argon2]>=1.7.4
-phonenumbers>=8.13
-pillow>=11.0.0
-psycopg[binary]>=3.2.0
-pydantic-settings>=2.7.0
-python-multipart>=0.0.20
-sqlmodel>=0.0.27
-ulid-py>=1.1.0
-uvicorn[standard]>=0.34.0
+a2wsgi==1.10.11
+alembic==1.19.1
+argon2-cffi==25.1.0
+fastapi==0.115.6
+passlib[argon2]==1.7.4
+phonenumbers==9.0.45
+pillow==13.0.0
+psycopg[binary]==3.3.9
+pydantic==2.13.5
+pydantic-settings==2.15.0
+python-multipart==0.0.20
+sqlalchemy==2.0.52
+sqlmodel==0.0.42
+starlette==0.41.3
+ulid-py==1.1.0
+uvicorn[standard]==0.34.0
 # Optional: uncomment when enabling Firebase Cloud Messaging (FCM) Web Push
 # firebase-admin>=6.5.0
