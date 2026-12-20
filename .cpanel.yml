@@ -4,6 +4,6 @@ deployment:
     - export DEPLOYPATH=$HOME/api.jajarent.com/
     - export DEPLOY_COMMIT=$(git rev-parse HEAD)
     - mkdir -p "$DEPLOYPATH" "${DEPLOYPATH}uploads" "${DEPLOYPATH}tmp" "${DEPLOYPATH}logs"
-    - /usr/bin/rsync -rlv --delete --no-perms --omit-dir-times --exclude='.env' --exclude='.env.*' --exclude='uploads/' --exclude='tmp/' --exclude='logs/' --exclude='realestate.db' --exclude='*.db' --exclude='.venv/' --exclude='__pycache__/' --exclude='.pytest_cache/' --exclude='dont-touch/' --exclude='tests/' --exclude='.git/' --exclude='passenger_wsgi.py.bak' ./backend/ "$DEPLOYPATH"
+    - /usr/bin/rsync -rlv --delete --no-perms --omit-dir-times --exclude='.env' --exclude='.env.*' --exclude='.htaccess' --exclude='.well-known/' --exclude='cgi-bin/' --exclude='error_log' --exclude='stderr.log' --exclude='uploads/' --exclude='tmp/' --exclude='logs/' --exclude='realestate.db' --exclude='*.db' --exclude='.venv/' --exclude='__pycache__/' --exclude='.pytest_cache/' --exclude='dont-touch/' --exclude='tests/' --exclude='.git/' --exclude='passenger_wsgi.py.bak' ./backend/ "$DEPLOYPATH"
     - chmod 755 "$DEPLOYPATH"
     - /bin/bash "${DEPLOYPATH}scripts/cpanel_deploy.sh" "$DEPLOYPATH" "$DEPLOY_COMMIT"
