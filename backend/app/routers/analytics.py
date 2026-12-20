@@ -238,23 +238,33 @@ def get_admin_integrations(
     email_sender = resolve_email_from(settings, email_provider.provider_key)
     fcm_ready = bool((settings.firebase_credentials_json or "").strip())
 
+    from ..services.geocoder import build_provider_chain
+
     geo_provider = (settings.geocode_provider or "photon").strip().lower()
-    if geo_provider == "google":
-        geo_ready = bool((settings.google_maps_api_key or "").strip())
-        geo_status = "connected" if geo_ready else "fallback"
-        geo_label = "Google Geocoding API"
-    elif geo_provider == "mapbox":
-        geo_ready = bool((settings.mapbox_token or "").strip())
-        geo_status = "connected" if geo_ready else "fallback"
-        geo_label = "Mapbox Geocoding API"
-    elif geo_provider == "none":
+    geo_chain = build_provider_chain(settings)
+    chain_names = [p.name for p in geo_chain]
+    if geo_provider == "none":
         geo_ready = False
         geo_status = "unconfigured"
         geo_label = "Disabled (Local Catalog Only)"
+    elif geo_chain:
+        primary_name = chain_names[0]
+        label_map = {
+            "mapbox": "Mapbox Geocoding v6",
+            "google": "Google Places Autocomplete",
+            "photon": "Photon + Nominatim (OSM Free)",
+        }
+        geo_label = label_map.get(primary_name, primary_name)
+        if geo_provider in {"mapbox", "google"} and primary_name != geo_provider:
+            geo_ready = False
+            geo_status = "fallback"
+        else:
+            geo_ready = True
+            geo_status = "connected"
     else:
-        geo_ready = True
-        geo_status = "connected"
-        geo_label = "Photon (OpenStreetMap Free)"
+        geo_ready = False
+        geo_status = "fallback"
+        geo_label = "Local Catalog Fallback"
 
     cdn_configured = bool((settings.cdn_base_url or "").strip())
 
@@ -266,13 +276,14 @@ def get_admin_integrations(
             "provider": geo_label,
             "status": geo_status,
             "summary": (
-                "Powers Nigerian street, estate & landmark lookup cached in GeocodeCache."
+                "Abstracted Nigerian street, estate & landmark autocomplete with automatic provider fallback and 7-day GeocodeCache."
                 if geo_status == "connected"
-                else "Configured provider key missing; falling back to local Nigerian area catalog."
+                else "Primary provider key missing; automatically running via fallback chain."
             ),
             "details": [
                 {"label": "Configured Provider", "value": geo_provider.upper()},
-                {"label": "API Key Present", "value": "Yes" if geo_ready else "No / Not required"},
+                {"label": "Active Failover Chain", "value": " -> ".join(chain_names) or "local"},
+                {"label": "Primary Key Present", "value": "Yes" if geo_ready else "No / Fallback active"},
             ],
             "env_vars": ["REALESTATE_GEOCODE_PROVIDER", "REALESTATE_GOOGLE_MAPS_API_KEY", "REALESTATE_MAPBOX_TOKEN"],
         },

@@ -333,7 +333,7 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
     };
   }, [searchOpen]);
 
-  // Debounced all-Nigeria place search
+  // Debounced all-Nigeria place search with AbortController cancellation
   useEffect(() => {
     const q = searchQuery.trim();
     if (!searchOpen) return;
@@ -346,48 +346,50 @@ export function PropertyLocationPicker({ form, onUpdate }: PropertyLocationPicke
     }
 
     const reqId = ++searchReqIdRef.current;
+    const controller = new AbortController();
     setSearching(true);
     const timer = window.setTimeout(() => {
       catalogApi
-        .searchPlaces(q, 8)
+        .searchPlaces(q, 8, undefined, controller.signal)
         .then((res) => {
-          if (reqId === searchReqIdRef.current) {
+          if (reqId === searchReqIdRef.current && !controller.signal.aborted) {
             setSearchResults(res.places);
             setActiveSearchIndex(0);
           }
         })
-        .catch(() => { })
+        .catch(() => {})
         .finally(() => {
-          if (reqId === searchReqIdRef.current) {
+          if (reqId === searchReqIdRef.current && !controller.signal.aborted) {
             setSearching(false);
           }
         });
-    }, 220);
+    }, 280);
 
     return () => {
       window.clearTimeout(timer);
+      controller.abort();
     };
   }, [searchOpen, searchQuery]);
 
-  // Debounced state-scoped area autocomplete
+  // Debounced state-scoped area autocomplete with AbortController cancellation
   useEffect(() => {
     const q = form.area.trim();
     if (!areaOpen || q.length < 2) {
       setRemoteAreaSuggestions([]);
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
       catalogApi
-        .searchPlaces(q, 6, form.state || undefined)
+        .searchPlaces(q, 6, form.state || undefined, controller.signal)
         .then((res) => {
-          if (active) setRemoteAreaSuggestions(res.places);
+          if (!controller.signal.aborted) setRemoteAreaSuggestions(res.places);
         })
-        .catch(() => { });
-    }, 220);
+        .catch(() => {});
+    }, 280);
     return () => {
-      active = false;
       window.clearTimeout(timer);
+      controller.abort();
     };
   }, [areaOpen, form.area, form.state]);
 

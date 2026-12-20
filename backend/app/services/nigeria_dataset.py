@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from sqlmodel import Session, select
 
@@ -6,296 +8,100 @@ from ..models.property import Property
 from ..security import new_id
 from .nigeria_locations import AREA_COORDINATES, NIGERIA_LOCATIONS, POPULAR_AREAS
 
-# All 36 Nigerian States + Abuja (FCT) with centroid coordinates, aliases, and key LGAs / towns
-ALL_NIGERIA_STATES: List[Dict[str, Any]] = [
-    {
-        "state": "Abia",
-        "lat": 5.5320,
-        "lng": 7.4860,
-        "aliases": ["Umuahia", "Aba"],
-        "lgas": ["Aba North", "Aba South", "Umuahia North", "Umuahia South", "Ohafia", "Osisioma Ngwa", "Isiala Ngwa", "Arochukwu", "Bende", "Ukwa East", "Ukwa West", "Isuikwuato"],
-    },
-    {
-        "state": "Adamawa",
-        "lat": 9.3265,
-        "lng": 12.3984,
-        "aliases": ["Yola"],
-        "lgas": ["Yola North", "Yola South", "Jimeta", "Mubi North", "Mubi South", "Numan", "Girei", "Ganye", "Michika", "Hong", "Gombi", "Mayo-Belwa"],
-    },
-    {
-        "state": "Akwa Ibom",
-        "lat": 5.0377,
-        "lng": 7.9128,
-        "aliases": ["Uyo", "Eket"],
-        "lgas": ["Uyo", "Eket", "Ikot Ekpene", "Oron", "Ibeno", "Abak", "Etinan", "Itu", "Ikot Abasi", "Nsit Ubium", "Nsit Ibom", "Uruan"],
-    },
-    {
-        "state": "Anambra",
-        "lat": 6.2209,
-        "lng": 7.0670,
-        "aliases": ["Awka", "Onitsha", "Nnewi"],
-        "lgas": ["Awka South", "Awka North", "Onitsha North", "Onitsha South", "Nnewi North", "Nnewi South", "Idemili North", "Idemili South", "Ihiala", "Aguata", "Oyi", "Ogbaru"],
-    },
-    {
-        "state": "Bauchi",
-        "lat": 10.3158,
-        "lng": 9.8442,
-        "aliases": ["Bauchi"],
-        "lgas": ["Bauchi", "Azare", "Katagum", "Misau", "Ningil", "Tafawa Balewa", "Toro", "Dass", "Alkaleri", "Jama'are"],
-    },
-    {
-        "state": "Bayelsa",
-        "lat": 4.9267,
-        "lng": 6.2676,
-        "aliases": ["Yenagoa"],
-        "lgas": ["Yenagoa", "Brass", "Nembe", "Ogbia", "Sagbama", "Southern Ijaw", "Kolokuma/Opokuma", "Ekeremor"],
-    },
-    {
-        "state": "Benue",
-        "lat": 7.7322,
-        "lng": 8.5391,
-        "aliases": ["Makurdi"],
-        "lgas": ["Makurdi", "Gboko", "Otukpo", "Katsina-Ala", "Vandeikya", "Guma", "Gwer East", "Ukum", "Kwande", "Oju"],
-    },
-    {
-        "state": "Borno",
-        "lat": 11.8333,
-        "lng": 13.1500,
-        "aliases": ["Maiduguri"],
-        "lgas": ["Maiduguri", "Jere", "Biu", "Konduga", "Bama", "Gwoza", "Monguno", "Ngala", "Dikwa", "Kukawa"],
-    },
-    {
-        "state": "Cross River",
-        "lat": 4.9757,
-        "lng": 8.3417,
-        "aliases": ["Calabar"],
-        "lgas": ["Calabar Municipal", "Calabar South", "Odukpani", "Akpabuyo", "Akamkpa", "Ikom", "Ogoja", "Obudu", "Yakurr", "Biase"],
-    },
-    {
-        "state": "Delta",
-        "lat": 5.5160,
-        "lng": 5.7500,
-        "aliases": ["Asaba", "Warri"],
-        "lgas": ["Oshimili South", "Oshimili North", "Asaba", "Warri South", "Uvwie", "Effurun", "Sapele", "Ughelli North", "Ughelli South", "Okpe", "Ethiope East", "Ika South"],
-    },
-    {
-        "state": "Ebonyi",
-        "lat": 6.3249,
-        "lng": 8.1137,
-        "aliases": ["Abakaliki"],
-        "lgas": ["Abakaliki", "Ebonyi", "Afikpo North", "Afikpo South", "Ohaukwu", "Ishielu", "Ezza North", "Ikwo", "Onicha", "Ohaozara"],
-    },
-    {
-        "state": "Edo",
-        "lat": 6.3350,
-        "lng": 5.6037,
-        "aliases": ["Benin City", "Benin"],
-        "lgas": ["Oredo", "Egor", "Ikpoba-Okha", "Ovia North-East", "Ovia South-West", "Uhunmwonde", "Esan West", "Ekpoma", "Etsako West", "Auchi"],
-    },
-    {
-        "state": "Ekiti",
-        "lat": 7.6211,
-        "lng": 5.2215,
-        "aliases": ["Ado-Ekiti", "Ado Ekiti"],
-        "lgas": ["Ado-Ekiti", "Ikere", "Oye", "Ikole", "Ido-Osi", "Ijero", "Irepodun/Ifelodun", "Ekiti East", "Ekiti South-West"],
-    },
-    {
-        "state": "Enugu",
-        "lat": 6.4584,
-        "lng": 7.5464,
-        "aliases": ["Enugu", "042"],
-        "lgas": ["Enugu North", "Enugu South", "Enugu East", "Nsukka", "Udi", "Oji River", "Awgu", "Nkanu West", "Nkanu East", "Ezeagu"],
-    },
-    {
-        "state": "Abuja (FCT)",
-        "lat": 9.0765,
-        "lng": 7.3986,
-        "aliases": ["Abuja", "FCT", "FCT Abuja"],
-        "lgas": ["Abuja Municipal", "AMAC", "Bwari", "Gwagwalada", "Kuje", "Kwali", "Abaji", "Kubwa", "Lugbe", "Lokogoma", "Garki", "Wuse", "Jahi", "Utako", "Gwarinpa"],
-    },
-    {
-        "state": "Gombe",
-        "lat": 10.2897,
-        "lng": 11.1711,
-        "aliases": ["Gombe"],
-        "lgas": ["Gombe", "Akko", "Billiri", "Kaltungo", "Dukku", "Funakaye", "Yamaltu/Deba", "Balanga"],
-    },
-    {
-        "state": "Imo",
-        "lat": 5.4836,
-        "lng": 7.0333,
-        "aliases": ["Owerri"],
-        "lgas": ["Owerri Municipal", "Owerri North", "Owerri West", "Orlu", "Okigwe", "Mbaitoli", "Ikeduru", "Ngor Okpala", "Ohaji/Egbema", "Oguta"],
-    },
-    {
-        "state": "Jigawa",
-        "lat": 11.7562,
-        "lng": 9.3389,
-        "aliases": ["Dutse"],
-        "lgas": ["Dutse", "Hadejia", "Gumel", "Kazaure", "Birnin Kudu", "Jahun", "Ringim", "Babura"],
-    },
-    {
-        "state": "Kaduna",
-        "lat": 10.5105,
-        "lng": 7.4165,
-        "aliases": ["Kaduna", "Zaria"],
-        "lgas": ["Kaduna North", "Kaduna South", "Chikun", "Igabi", "Zaria", "Sabon Gari", "Kafanchan", "Jema'a", "Zangon Kataf", "Barnawa", "Malali"],
-    },
-    {
-        "state": "Kano",
-        "lat": 12.0022,
-        "lng": 8.5920,
-        "aliases": ["Kano"],
-        "lgas": ["Kano Municipal", "Nassarawa", "Fagge", "Dala", "Gwale", "Tarauni", "Ungogo", "Kumbotso", "Bichi", "Rano", "Wudil"],
-    },
-    {
-        "state": "Katsina",
-        "lat": 12.9908,
-        "lng": 7.6018,
-        "aliases": ["Katsina"],
-        "lgas": ["Katsina", "Daura", "Funtua", "Malumfashi", "Dutsin-Ma", "Kankia", "Jibia", "Mani"],
-    },
-    {
-        "state": "Kebbi",
-        "lat": 12.4539,
-        "lng": 4.1975,
-        "aliases": ["Birnin Kebbi"],
-        "lgas": ["Birnin Kebbi", "Argungu", "Yauri", "Zuru", "Jega", "Bagudo", "Bunza"],
-    },
-    {
-        "state": "Kogi",
-        "lat": 7.7969,
-        "lng": 6.7405,
-        "aliases": ["Lokoja"],
-        "lgas": ["Lokoja", "Okene", "Kabba/Bunu", "Idah", "Ankpa", "Dekina", "Ajaokuta", "Adavi"],
-    },
-    {
-        "state": "Kwara",
-        "lat": 8.4966,
-        "lng": 4.5421,
-        "aliases": ["Ilorin"],
-        "lgas": ["Ilorin West", "Ilorin East", "Ilorin South", "Offa", "Asa", "Moro", "Edu", "Ifelodun", "Irepodun", "GRA Ilorin", "Tanke"],
-    },
-    {
-        "state": "Lagos",
-        "lat": 6.5244,
-        "lng": 3.3792,
-        "aliases": ["Eko", "Lagos Island", "Lagos Mainland", "Lekki", "VI"],
-        "lgas": ["Eti-Osa", "Ikeja", "Lagos Island", "Lagos Mainland", "Surulere", "Kosofe", "Alimosho", "Amuwo-Odofin", "Apapa", "Badagry", "Epe", "Ibeju-Lekki", "Ikorodu", "Mushin", "Ojo", "Oshodi-Isolo", "Shomolu", "Agege", "Ifako-Ijaiye", "Ajeromi-Ifelodun"],
-    },
-    {
-        "state": "Nasarawa",
-        "lat": 8.4912,
-        "lng": 8.5150,
-        "aliases": ["Lafia", "Karu", "Mararaba"],
-        "lgas": ["Lafia", "Karu", "Keffi", "Nasarawa", "Akwanga", "Doma", "Mararaba", "Masaka"],
-    },
-    {
-        "state": "Niger",
-        "lat": 9.6152,
-        "lng": 6.5478,
-        "aliases": ["Minna", "Suleja"],
-        "lgas": ["Chanchaga", "Minna", "Bosso", "Suleja", "Bida", "Kontagora", "Mokwa", "Lapai"],
-    },
-    {
-        "state": "Ogun",
-        "lat": 7.1475,
-        "lng": 3.3619,
-        "aliases": ["Abeokuta", "Ota", "Sagamu"],
-        "lgas": ["Abeokuta South", "Abeokuta North", "Ado-Odo/Ota", "Sagamu", "Ijebu Ode", "Obafemi Owode", "Ifo", "Yewa South", "Odeda", "Arepo", "Magboro"],
-    },
-    {
-        "state": "Ondo",
-        "lat": 7.2571,
-        "lng": 5.2058,
-        "aliases": ["Akure", "Ondo"],
-        "lgas": ["Akure South", "Akure North", "Ondo West", "Owo", "Okitipupa", "Akoko North-East", "Ilaje", "Alagbaka"],
-    },
-    {
-        "state": "Osun",
-        "lat": 7.7827,
-        "lng": 4.5418,
-        "aliases": ["Osogbo", "Ile-Ife"],
-        "lgas": ["Osogbo", "Olorunda", "Ife Central", "Ife East", "Ilesa East", "Ilesa West", "Ede North", "Ede South", "Iwo", "Ikirun"],
-    },
-    {
-        "state": "Oyo",
-        "lat": 7.3775,
-        "lng": 3.9470,
-        "aliases": ["Ibadan", "Ogbomoso"],
-        "lgas": ["Ibadan North", "Ibadan North-East", "Ibadan North-West", "Ibadan South-East", "Ibadan South-West", "Akinyele", "Egbeda", "Ido", "Lagelu", "Oluyole", "Ona Ara", "Ogbomosho North", "Oyo East"],
-    },
-    {
-        "state": "Plateau",
-        "lat": 9.8965,
-        "lng": 8.8583,
-        "aliases": ["Jos"],
-        "lgas": ["Jos North", "Jos South", "Jos East", "Barkin Ladi", "Pankshin", "Shendam", "Mangu", "Rayfield"],
-    },
-    {
-        "state": "Rivers",
-        "lat": 4.8156,
-        "lng": 7.0498,
-        "aliases": ["Port Harcourt", "PH", "PHC"],
-        "lgas": ["Port Harcourt", "Obio/Akpor", "Eleme", "Ikwerre", "Oyigbo", "Okrika", "Bonny", "Degema", "Ahoada East", "Etche", "GRA Phase 2"],
-    },
-    {
-        "state": "Sokoto",
-        "lat": 13.0059,
-        "lng": 5.2476,
-        "aliases": ["Sokoto"],
-        "lgas": ["Sokoto North", "Sokoto South", "Wamakko", "Bodinga", "Tambuwal", "Gwadabawa", "Illela"],
-    },
-    {
-        "state": "Taraba",
-        "lat": 8.8937,
-        "lng": 11.3596,
-        "aliases": ["Jalingo"],
-        "lgas": ["Jalingo", "Wukari", "Takum", "Bali", "Sardauna", "Gembu", "Zing"],
-    },
-    {
-        "state": "Yobe",
-        "lat": 11.7469,
-        "lng": 11.9608,
-        "aliases": ["Damaturu", "Potiskum"],
-        "lgas": ["Damaturu", "Potiskum", "Nguru", "Gashua", "Geidam", "Fika"],
-    },
-    {
-        "state": "Zamfara",
-        "lat": 12.1628,
-        "lng": 6.6614,
-        "aliases": ["Gusau"],
-        "lgas": ["Gusau", "Kaura Namoda", "Talata Mafara", "Anka", "Bungudu", "Zurmi"],
-    },
-]
+_DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "nigeria_lgas.json"
+
+
+def _load_nigeria_states() -> List[Dict[str, Any]]:
+    with _DATA_FILE.open("r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+# Complete dataset: all 36 Nigerian States + Abuja (FCT) and all 774 official LGAs
+ALL_NIGERIA_STATES: List[Dict[str, Any]] = _load_nigeria_states()
 
 AREA_ALIASES: Dict[str, List[str]] = {
-    "Victoria Island": ["VI", "V.I.", "V.I"],
-    "Lekki Phase 1": ["Lekki 1", "Lekki Ph 1", "Admiralty"],
-    "Banana Island": ["Banana"],
+    "Victoria Island": ["VI", "V.I.", "V/I"],
+    "Lekki Phase 1": ["Lekki 1", "Lekki Ph 1"],
     "Wuse II": ["Wuse 2"],
+    "Magodo Phase 2": ["Magodo 2", "Shangisha"],
     "Ikeja GRA": ["GRA Ikeja"],
-    "Old GRA": ["Old GRA PH", "GRA Port Harcourt"],
-    "New GRA": ["New GRA PH"],
+    "Katampe Extension": ["Katampe Ext"],
+    "Lifecamp": ["Life Camp"],
+    "Gwarinpa": ["Gwarimpa"],
     "VGC": ["Victoria Garden City"],
+    "Old GRA": ["Port Harcourt GRA", "GRA Port Harcourt"],
+    "New GRA": ["GRA Phase 2", "GRA Phase 3"],
+    "GRA Enugu": ["Enugu GRA"],
+    "Nassarawa GRA": ["GRA Kano"],
 }
+
+_STATE_LOOKUP: Dict[str, str] = {
+    "federal capital territory": "Abuja (FCT)",
+    "fct": "Abuja (FCT)",
+    "abuja": "Abuja (FCT)",
+    "fct abuja": "Abuja (FCT)",
+    "abuja (fct)": "Abuja (FCT)",
+}
+for _entry in ALL_NIGERIA_STATES:
+    _canonical = _entry["state"]
+    _low = _canonical.lower()
+    _STATE_LOOKUP[_low] = _canonical
+    if _low.endswith(" (fct)"):
+        _STATE_LOOKUP[_low.replace(" (fct)", "").strip()] = _canonical
+
+
+def normalize_nigeria_state(raw_state: Optional[str]) -> str:
+    """Normalizes any Nigerian state name/variant to its canonical catalog label."""
+    if not raw_state or not raw_state.strip():
+        return "Nigeria"
+    cleaned = raw_state.strip()
+    low = cleaned.lower()
+    if low in _STATE_LOOKUP:
+        return _STATE_LOOKUP[low]
+    if low.endswith(" state"):
+        stripped = low[: -len(" state")].strip()
+        if stripped in _STATE_LOOKUP:
+            return _STATE_LOOKUP[stripped]
+    return cleaned
+
+
+def get_state_centroid(state: Optional[str]) -> Optional[Tuple[float, float]]:
+    """Returns (lat, lng) centroid for a canonical Nigerian state, if known."""
+    if not state:
+        return None
+    canon = normalize_nigeria_state(state).lower()
+    for entry in ALL_NIGERIA_STATES:
+        if entry["state"].lower() == canon:
+            return (float(entry["lat"]), float(entry["lng"]))
+    return None
 
 
 def seed_locations_if_needed(session: Session) -> int:
-    """Seeds all 36 States + Abuja FCT, LGAs, and curated districts if not yet populated."""
-    existing_states = session.exec(
-        select(Location).where(Location.level == "state")
-    ).all()
-    if len(existing_states) >= len(ALL_NIGERIA_STATES):
-        return 0
+    """Idempotently syncs all 36 States + FCT, all 774 LGAs, and curated districts.
 
-    existing_keys = {
-        (row.level, row.state.lower(), row.name.lower())
-        for row in session.exec(select(Location)).all()
+    Safe to run on every deploy and startup: adds missing rows, repairs legacy
+    fake-centroid coordinates on seeded LGAs, and fixes known dataset typos.
+    """
+    existing_rows = session.exec(select(Location)).all()
+    existing_by_key: Dict[Tuple[str, str, str], Location] = {
+        (row.level, row.state.lower(), row.name.lower()): row for row in existing_rows
     }
     popular_set = {p["area"] for p in POPULAR_AREAS}
     state_coords: Dict[str, Tuple[float, float]] = {}
-    added = 0
+    changed = 0
+
+    # Clean up legacy typo "Ningil" -> "Ningi" in Bauchi if present
+    typo_row = existing_by_key.get(("lga", "bauchi", "ningil"))
+    if typo_row and typo_row.source == "seed":
+        if ("lga", "bauchi", "ningi") in existing_by_key:
+            session.delete(typo_row)
+        else:
+            typo_row.name = "Ningi"
+            typo_row.city = "Ningi"
+            session.add(typo_row)
+            existing_by_key[("lga", "bauchi", "ningi")] = typo_row
+        existing_by_key.pop(("lga", "bauchi", "ningil"), None)
+        changed += 1
 
     for st_entry in ALL_NIGERIA_STATES:
         st_name = st_entry["state"]
@@ -303,45 +109,58 @@ def seed_locations_if_needed(session: Session) -> int:
         st_lng = float(st_entry["lng"])
         state_coords[st_name] = (st_lat, st_lng)
 
-        if ("state", st_name.lower(), st_name.lower()) not in existing_keys:
-            session.add(
-                Location(
-                    id=new_id(),
-                    name=st_name,
-                    level="state",
-                    state=st_name,
-                    city=None,
-                    latitude=st_lat,
-                    longitude=st_lng,
-                    aliases=st_entry.get("aliases", []),
-                    is_popular=st_name in {"Lagos", "Abuja (FCT)", "Rivers", "Oyo"},
-                    source="seed",
-                )
+        st_key = ("state", st_name.lower(), st_name.lower())
+        if st_key not in existing_by_key:
+            row = Location(
+                id=new_id(),
+                name=st_name,
+                level="state",
+                state=st_name,
+                city=None,
+                latitude=st_lat,
+                longitude=st_lng,
+                aliases=st_entry.get("aliases", []),
+                is_popular=st_name in {"Lagos", "Abuja (FCT)", "Rivers", "Oyo"},
+                source="seed",
             )
-            existing_keys.add(("state", st_name.lower(), st_name.lower()))
-            added += 1
+            session.add(row)
+            existing_by_key[st_key] = row
+            changed += 1
 
         for lga in st_entry.get("lgas", []):
             key = ("lga", st_name.lower(), lga.lower())
-            if key not in existing_keys:
-                session.add(
-                    Location(
-                        id=new_id(),
-                        name=lga,
-                        level="lga",
-                        state=st_name,
-                        city=lga,
-                        latitude=st_lat,
-                        longitude=st_lng,
-                        aliases=[],
-                        is_popular=False,
-                        source="seed",
-                    )
+            existing_lga = existing_by_key.get(key)
+            if existing_lga is None:
+                row = Location(
+                    id=new_id(),
+                    name=lga,
+                    level="lga",
+                    state=st_name,
+                    city=lga,
+                    latitude=None,
+                    longitude=None,
+                    aliases=[],
+                    is_popular=False,
+                    source="seed",
                 )
-                existing_keys.add(key)
-                added += 1
+                session.add(row)
+                existing_by_key[key] = row
+                changed += 1
+            elif (
+                existing_lga.source == "seed"
+                and existing_lga.latitude is not None
+                and existing_lga.longitude is not None
+                and abs(existing_lga.latitude - st_lat) < 1e-4
+                and abs(existing_lga.longitude - st_lng) < 1e-4
+            ):
+                # Clear legacy fake state-centroid coords on seeded LGAs so radius
+                # searches don't falsely center on the state capital.
+                existing_lga.latitude = None
+                existing_lga.longitude = None
+                session.add(existing_lga)
+                changed += 1
 
-    # Seed curated real-estate districts with exact coordinates & aliases
+    # Seed curated real-estate districts with verified coordinates & aliases
     for st_block in NIGERIA_LOCATIONS:
         st_name = st_block["state"]
         fallback_lat, fallback_lng = state_coords.get(st_name, (9.0765, 7.3986))
@@ -350,27 +169,39 @@ def seed_locations_if_needed(session: Session) -> int:
             for area_name in ct_block["areas"]:
                 key = ("area", st_name.lower(), area_name.lower())
                 coords = AREA_COORDINATES.get(area_name, (fallback_lat, fallback_lng))
-                if key not in existing_keys:
-                    session.add(
-                        Location(
-                            id=new_id(),
-                            name=area_name,
-                            level="area",
-                            state=st_name,
-                            city=ct_name,
-                            latitude=coords[0],
-                            longitude=coords[1],
-                            aliases=AREA_ALIASES.get(area_name, []),
-                            is_popular=area_name in popular_set,
-                            source="seed",
-                        )
+                desired_aliases = AREA_ALIASES.get(area_name, [])
+                existing_area = existing_by_key.get(key)
+                if existing_area is None:
+                    row = Location(
+                        id=new_id(),
+                        name=area_name,
+                        level="area",
+                        state=st_name,
+                        city=ct_name,
+                        latitude=coords[0],
+                        longitude=coords[1],
+                        aliases=desired_aliases,
+                        is_popular=area_name in popular_set,
+                        source="seed",
                     )
-                    existing_keys.add(key)
-                    added += 1
+                    session.add(row)
+                    existing_by_key[key] = row
+                    changed += 1
+                elif existing_area.source == "seed":
+                    updated = False
+                    if existing_area.city != ct_name:
+                        existing_area.city = ct_name
+                        updated = True
+                    if desired_aliases != (existing_area.aliases or []):
+                        existing_area.aliases = list(desired_aliases)
+                        updated = True
+                    if updated:
+                        session.add(existing_area)
+                        changed += 1
 
-    if added:
+    if changed:
         session.commit()
-    return added
+    return changed
 
 
 def resolve_coordinates_for_place(
@@ -385,17 +216,18 @@ def resolve_coordinates_for_place(
         if row and row.latitude is not None and row.longitude is not None:
             return (row.latitude, row.longitude)
     if state:
+        canon = normalize_nigeria_state(state)
         row = session.exec(
             select(Location).where(
                 Location.level == "state",
-                Location.state.ilike(state.strip()),
+                Location.state.ilike(canon),
             )
         ).first()
         if row and row.latitude is not None and row.longitude is not None:
             return (row.latitude, row.longitude)
-        for st_entry in ALL_NIGERIA_STATES:
-            if st_entry["state"].lower() == state.strip().lower():
-                return (float(st_entry["lat"]), float(st_entry["lng"]))
+        centroid = get_state_centroid(canon)
+        if centroid:
+            return centroid
     return None
 
 
@@ -403,7 +235,7 @@ def upsert_location_from_property(session: Session, prop: Property) -> None:
     """Auto-registers newly published areas/estates in Location so all locations stay searchable."""
     if not prop.state:
         return
-    st_name = prop.state.strip()
+    st_name = normalize_nigeria_state(prop.state)
     area_name = (prop.area or "").strip()
 
     state_row = session.exec(
@@ -448,3 +280,12 @@ def upsert_location_from_property(session: Session, prop: Property) -> None:
                     source="listing_publish",
                 )
             )
+        elif (
+            area_row.latitude is None
+            and prop.latitude is not None
+            and prop.longitude is not None
+        ):
+            # Enrich coordinate-less LGA/area rows once a real listing is published there
+            area_row.latitude = prop.latitude
+            area_row.longitude = prop.longitude
+            session.add(area_row)

@@ -35,9 +35,10 @@ export interface ReverseGeocodePlace {
 
 export const catalogApi = {
   getCatalog: () => apiRequest<CatalogPayload>("/api/catalog/locations"),
-  searchPlaces: (q: string, limit = 8, state?: string) =>
+  searchPlaces: (q: string, limit = 8, state?: string, signal?: AbortSignal) =>
     apiRequest<{ query: string; places: PlaceSuggestion[] }>(
       `/api/catalog/places${buildQuery({ q, limit, state })}`,
+      signal ? { signal } : undefined,
     ),
   reverseGeocode: (lat: number, lng: number) =>
     apiRequest<{ place: ReverseGeocodePlace | null }>(

@@ -59,11 +59,30 @@ def reverse_geocode(
 
 
 @router.get("/area-suggest")
-def suggest_areas(q: str = Query(default=""), limit: int = Query(default=5, ge=1, le=10)):
-    return {"query": q, "suggestions": suggest_closest_areas(q, limit=limit)}
+def suggest_areas(
+    q: str = Query(default=""),
+    limit: int = Query(default=5, ge=1, le=10),
+    session: Session = Depends(get_session),
+):
+    db_locations = session.exec(select(Location)).all()
+    return {"query": q, "suggestions": suggest_closest_areas(q, limit=limit, db_locations=db_locations)}
 
 
 @router.get("/nearest-area")
-def nearest_area(lat: float = Query(...), lng: float = Query(...)):
-    match = find_nearest_area(lat, lng)
+def nearest_area(
+    lat: float = Query(...),
+    lng: float = Query(...),
+    session: Session = Depends(get_session),
+):
+    db_locations = session.exec(select(Location)).all()
+    match = find_nearest_area(lat, lng, db_locations=db_locations)
+    if not match or not match.get("area") or (match.get("distance_km") or 0) > 25.0:
+        rev = reverse_geocode_coords(session, lat, lng)
+        if rev and rev.get("state") and rev.get("state") != "Nigeria":
+            match = {
+                "area": rev.get("area") or rev.get("city") or rev.get("state"),
+                "city": rev.get("city") or rev.get("area") or rev.get("state"),
+                "state": rev["state"],
+                "distance_km": 0.0,
+            }
     return {"match": match}

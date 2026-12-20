@@ -7,7 +7,7 @@ NIGERIA_LOCATIONS: List[Dict[str, Any]] = [
         "state": "Lagos",
         "cities": [
             {
-                "city": "Lagos Island & Eti-Osa",
+                "city": "Eti-Osa",
                 "areas": [
                     "Ikoyi",
                     "Banana Island",
@@ -21,16 +21,20 @@ NIGERIA_LOCATIONS: List[Dict[str, Any]] = [
                 ],
             },
             {
+                "city": "Ikeja",
+                "areas": ["Ikeja GRA", "Maryland"],
+            },
+            {
                 "city": "Lagos Mainland",
-                "areas": [
-                    "Ikeja GRA",
-                    "Yaba",
-                    "Surulere",
-                    "Gbagada",
-                    "Maryland",
-                    "Magodo Phase 2",
-                    "Ogudu",
-                ],
+                "areas": ["Yaba", "Ebute Metta"],
+            },
+            {
+                "city": "Surulere",
+                "areas": ["Surulere"],
+            },
+            {
+                "city": "Kosofe",
+                "areas": ["Gbagada", "Magodo Phase 2", "Ogudu"],
             },
         ],
     },
@@ -57,33 +61,57 @@ NIGERIA_LOCATIONS: List[Dict[str, Any]] = [
         "cities": [
             {
                 "city": "Port Harcourt",
-                "areas": ["Old GRA", "New GRA", "Peter Odili Road", "Woji", "Rumuola"],
-            }
+                "areas": ["Old GRA", "Peter Odili Road"],
+            },
+            {
+                "city": "Obio/Akpor",
+                "areas": ["New GRA", "Woji", "Rumuola"],
+            },
         ],
     },
     {
         "state": "Oyo",
         "cities": [
             {
-                "city": "Ibadan",
-                "areas": ["Bodija", "Jericho GRA", "Akobo", "Oluyole Estate", "Alalubosa GRA"],
-            }
+                "city": "Ibadan North",
+                "areas": ["Bodija"],
+            },
+            {
+                "city": "Ibadan North-West",
+                "areas": ["Jericho GRA"],
+            },
+            {
+                "city": "Lagelu",
+                "areas": ["Akobo"],
+            },
+            {
+                "city": "Ibadan South-West",
+                "areas": ["Oluyole Estate", "Alalubosa GRA"],
+            },
         ],
     },
     {
         "state": "Ogun",
         "cities": [
             {
-                "city": "Abeokuta & Ibafo",
-                "areas": ["Oke-Mosan", "Ibara GRA", "Mowe-Ofada", "Sagamu Interchange"],
-            }
+                "city": "Abeokuta South",
+                "areas": ["Oke-Mosan", "Ibara GRA"],
+            },
+            {
+                "city": "Obafemi Owode",
+                "areas": ["Mowe-Ofada"],
+            },
+            {
+                "city": "Shagamu",
+                "areas": ["Sagamu Interchange"],
+            },
         ],
     },
     {
         "state": "Enugu",
         "cities": [
             {
-                "city": "Enugu",
+                "city": "Enugu North",
                 "areas": ["Independence Layout", "New Haven", "GRA Enugu", "Golf Estate"],
             }
         ],
@@ -92,9 +120,13 @@ NIGERIA_LOCATIONS: List[Dict[str, Any]] = [
         "state": "Kano",
         "cities": [
             {
-                "city": "Kano",
-                "areas": ["Nassarawa GRA", "Tarauni", "Bompai"],
-            }
+                "city": "Nassarawa",
+                "areas": ["Nassarawa GRA", "Bompai"],
+            },
+            {
+                "city": "Tarauni",
+                "areas": ["Tarauni"],
+            },
         ],
     },
 ]
@@ -166,9 +198,10 @@ AREA_COORDINATES: Dict[str, Tuple[float, float]] = {
     "Ajah": (6.4698, 3.5852),
     "VGC": (6.4601, 3.5515),
     "Oniru": (6.4259, 3.4494),
-    # Lagos Mainland
+    # Ikeja / Lagos Mainland / Surulere / Kosofe
     "Ikeja GRA": (6.5833, 3.3568),
     "Yaba": (6.5158, 3.3772),
+    "Ebute Metta": (6.4892, 3.3847),
     "Surulere": (6.4969, 3.3565),
     "Gbagada": (6.5569, 3.3913),
     "Maryland": (6.5714, 3.3686),
@@ -212,12 +245,12 @@ AREA_COORDINATES: Dict[str, Tuple[float, float]] = {
 }
 
 POPULAR_AREAS: List[Dict[str, str]] = [
-    {"area": "Ikoyi", "city": "Lagos Island & Eti-Osa", "state": "Lagos"},
-    {"area": "Lekki Phase 1", "city": "Lagos Island & Eti-Osa", "state": "Lagos"},
-    {"area": "Victoria Island", "city": "Lagos Island & Eti-Osa", "state": "Lagos"},
+    {"area": "Ikoyi", "city": "Eti-Osa", "state": "Lagos"},
+    {"area": "Lekki Phase 1", "city": "Eti-Osa", "state": "Lagos"},
+    {"area": "Victoria Island", "city": "Eti-Osa", "state": "Lagos"},
     {"area": "Maitama", "city": "Abuja Municipal", "state": "Abuja (FCT)"},
     {"area": "Guzape", "city": "Abuja Municipal", "state": "Abuja (FCT)"},
-    {"area": "Ikeja GRA", "city": "Lagos Mainland", "state": "Lagos"},
+    {"area": "Ikeja GRA", "city": "Ikeja", "state": "Lagos"},
     {"area": "Old GRA", "city": "Port Harcourt", "state": "Rivers"},
 ]
 
@@ -270,14 +303,32 @@ def canonical_area_name(area: Optional[str]) -> Optional[str]:
     return None
 
 
-def suggest_closest_areas(query: str, limit: int = 5) -> List[Dict[str, Any]]:
+def suggest_closest_areas(
+    query: str,
+    limit: int = 5,
+    db_locations: Optional[List[Any]] = None,
+) -> List[Dict[str, Any]]:
     q = query.strip().lower()
     if not q:
         return POPULAR_AREAS[:limit]
+
+    if db_locations:
+        records = [
+            {
+                "area": getattr(loc, "name", ""),
+                "city": getattr(loc, "city", None) or getattr(loc, "state", ""),
+                "state": getattr(loc, "state", ""),
+            }
+            for loc in db_locations
+            if getattr(loc, "level", "area") != "state" and getattr(loc, "name", "")
+        ]
+    else:
+        records = _all_area_records()
+
     scored: List[Tuple[float, Dict[str, Any]]] = []
-    for rec in _all_area_records():
+    for rec in records:
         area_l = rec["area"].lower()
-        city_l = rec["city"].lower()
+        city_l = (rec["city"] or "").lower()
         state_l = rec["state"].lower()
         ratio = max(
             SequenceMatcher(None, q, area_l).ratio(),
@@ -290,18 +341,56 @@ def suggest_closest_areas(query: str, limit: int = 5) -> List[Dict[str, Any]]:
             ratio += 0.15
         scored.append((ratio, rec))
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [
-        {
-            "area": rec["area"],
-            "city": rec["city"],
-            "state": rec["state"],
-            "score": round(min(score, 1.0), 3),
-        }
-        for score, rec in scored[:limit]
-    ]
+    seen: set[Tuple[str, str]] = set()
+    out: List[Dict[str, Any]] = []
+    for score, rec in scored:
+        key = (rec["state"].lower(), rec["area"].lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(
+            {
+                "area": rec["area"],
+                "city": rec["city"],
+                "state": rec["state"],
+                "score": round(min(score, 1.0), 3),
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
 
 
-def find_nearest_area(lat: float, lng: float) -> Optional[Dict[str, Any]]:
+def find_nearest_area(
+    lat: float,
+    lng: float,
+    db_locations: Optional[List[Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    if db_locations:
+        best_area: Optional[Tuple[float, Any]] = None
+        best_any: Optional[Tuple[float, Any]] = None
+        for loc in db_locations:
+            loc_lat = getattr(loc, "latitude", None)
+            loc_lng = getattr(loc, "longitude", None)
+            if loc_lat is None or loc_lng is None:
+                continue
+            dist = haversine_km(lat, lng, float(loc_lat), float(loc_lng))
+            if best_any is None or dist < best_any[0]:
+                best_any = (dist, loc)
+            if getattr(loc, "level", "area") != "state" and dist <= 25.0:
+                if best_area is None or dist < best_area[0]:
+                    best_area = (dist, loc)
+        chosen = best_area or best_any
+        if chosen:
+            dist_km, loc = chosen
+            lvl = getattr(loc, "level", "area")
+            return {
+                "area": None if lvl == "state" else getattr(loc, "name", None),
+                "city": getattr(loc, "city", None) or getattr(loc, "state", ""),
+                "state": getattr(loc, "state", ""),
+                "distance_km": round(dist_km, 1),
+            }
+
     best: Optional[Tuple[float, Dict[str, Any]]] = None
     for rec in _all_area_records():
         if rec["latitude"] is None or rec["longitude"] is None:
@@ -514,7 +603,10 @@ def build_live_catalog_payload(
             if not st_name:
                 continue
             city_map = state_map.setdefault(st_name, {})
-            if lvl != "state" and nm:
+            if lvl == "lga" and nm:
+                # Register the official LGA as a city/LGA entry without duplicating it as its own sub-area
+                city_map.setdefault(nm, [])
+            elif lvl == "area" and nm:
                 areas_list = city_map.setdefault(ct, [])
                 if nm not in areas_list:
                     areas_list.append(nm)

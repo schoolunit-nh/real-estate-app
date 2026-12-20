@@ -45,6 +45,7 @@ export function UnifiedWhereInput({
   const [geoNote, setGeoNote] = useState("");
   const [remotePlaces, setRemotePlaces] = useState<PlaceSuggestion[]>([]);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const [coords, setCoords] = useState<{
@@ -140,29 +141,35 @@ export function UnifiedWhereInput({
     return (withInventory.length > 0 ? withInventory : allDestinations).slice(0, 8);
   }, [allDestinations]);
 
-  // Debounced full Nigeria places search (all 36+FCT + LGAs + aliases + cached Photon/Google/Mapbox geocoder)
+  // Debounced full Nigeria places search with AbortController cancellation
   useEffect(() => {
     const q = query.trim();
     if (!open || q.length < 2 || q === displayValue) {
+      setRemotePlaces([]);
+      setSearchingPlaces(false);
+      setActiveIndex(0);
       return;
     }
-    let active = true;
+    const controller = new AbortController();
+    setSearchingPlaces(true);
     const timer = window.setTimeout(() => {
-      setSearchingPlaces(true);
       catalogApi
-        .searchPlaces(q, 8)
+        .searchPlaces(q, 8, undefined, controller.signal)
         .then((res) => {
-          if (active) setRemotePlaces(res.places);
+          if (!controller.signal.aborted) {
+            setRemotePlaces(res.places);
+            setActiveIndex(0);
+          }
         })
         .catch(() => {})
         .finally(() => {
-          if (active) setSearchingPlaces(false);
+          if (!controller.signal.aborted) setSearchingPlaces(false);
         });
-    }, 220);
+    }, 280);
 
     return () => {
-      active = false;
       window.clearTimeout(timer);
+      controller.abort();
     };
   }, [displayValue, open, query]);
 
@@ -258,13 +265,21 @@ export function UnifiedWhereInput({
             setOpen(true);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && open) {
+            if (!open) return;
+            const listLen = isTypingQuery ? remotePlaces.length : localDefaultSuggestions.length;
+            if (e.key === "ArrowDown" && listLen > 0) {
+              e.preventDefault();
+              setActiveIndex((prev) => Math.min(prev + 1, listLen - 1));
+            } else if (e.key === "ArrowUp" && listLen > 0) {
+              e.preventDefault();
+              setActiveIndex((prev) => Math.max(prev - 1, 0));
+            } else if (e.key === "Enter") {
               if (isTypingQuery && remotePlaces.length > 0) {
                 e.preventDefault();
-                selectPlace(remotePlaces[0]);
+                selectPlace(remotePlaces[activeIndex] ?? remotePlaces[0]);
               } else if (!isTypingQuery && localDefaultSuggestions.length > 0) {
                 e.preventDefault();
-                const top = localDefaultSuggestions[0];
+                const top = localDefaultSuggestions[activeIndex] ?? localDefaultSuggestions[0];
                 onSelect({ state: top.state, area: top.area ?? undefined });
                 setOpen(false);
               }
@@ -354,12 +369,16 @@ export function UnifiedWhereInput({
               <div className="max-h-64 overflow-y-auto">
                 {isTypingQuery ? (
                   remotePlaces.length > 0 ? (
-                    remotePlaces.map((item) => (
+                    remotePlaces.map((item, idx) => (
                       <button
-                        key={`${item.source}-${item.label}`}
+                        key={`${item.source}-${item.label}-${idx}`}
                         type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => selectPlace(item)}
-                        className="flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition-colors hover:bg-stone"
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs transition-colors",
+                          idx === activeIndex ? "bg-stone" : "hover:bg-stone",
+                        )}
                       >
                         <span className="flex items-center gap-2.5">
                           <MapPin size={14} className="shrink-0 text-ink-muted" />

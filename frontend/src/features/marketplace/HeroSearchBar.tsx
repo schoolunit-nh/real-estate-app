@@ -57,9 +57,9 @@ export function HeroSearchBar() {
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
   const popularAreas = catalog.popular_areas ?? [
-    { area: "Ikoyi", city: "Lagos Island & Eti-Osa", state: "Lagos" },
-    { area: "Lekki Phase 1", city: "Lagos Island & Eti-Osa", state: "Lagos" },
-    { area: "Victoria Island", city: "Lagos Island & Eti-Osa", state: "Lagos" },
+    { area: "Ikoyi", city: "Eti-Osa", state: "Lagos" },
+    { area: "Lekki Phase 1", city: "Eti-Osa", state: "Lagos" },
+    { area: "Victoria Island", city: "Eti-Osa", state: "Lagos" },
     { area: "Maitama", city: "Abuja Municipal", state: "Abuja (FCT)" },
   ];
 
