@@ -211,6 +211,72 @@ rsync -rlvz --delete --no-perms --omit-dir-times \
 
 ---
 
+## Setting Up Email Through cPanel (SMTP)
+
+The backend supports **both** cPanel SMTP (built-in Python `smtplib`, zero extra packages) and **Resend**. With `REALESTATE_EMAIL_PROVIDER=auto` (default), it uses **SMTP** whenever `REALESTATE_SMTP_HOST` is set, otherwise **Resend**.
+
+1. **Create a mailbox in cPanel**:
+   - Open **Email → Email Accounts → Create**.
+   - Create `notifications@jajarent.com` with a strong password.
+   - Click **Connect Devices** next to the account to confirm your server's exact SMTP host (usually `mail.jajarent.com` or your cPanel server hostname) and SSL port (`465` for SSL/TLS, or `587` for STARTTLS).
+2. **Verify SPF & DKIM** (critical so emails don't land in spam):
+   - Open **Email → Email Deliverability**.
+   - If DNS is managed externally (e.g. Namecheap), copy the suggested **SPF** and **DKIM** `TXT` records into your DNS provider for `jajarent.com`.
+3. **Add SMTP variables to `/home/jajarent/api.jajarent.com/.env`**:
+   ```env
+   REALESTATE_EMAIL_PROVIDER=smtp
+   REALESTATE_EMAIL_FROM=notifications@jajarent.com
+   REALESTATE_SMTP_HOST=mail.jajarent.com
+   REALESTATE_SMTP_PORT=465
+   REALESTATE_SMTP_USERNAME=notifications@jajarent.com
+   REALESTATE_SMTP_PASSWORD=<YOUR_MAILBOX_PASSWORD>
+   REALESTATE_SMTP_USE_SSL=true
+   REALESTATE_SMTP_USE_TLS=false
+   ```
+   *(If your host's TLS cert on `mail.jajarent.com` doesn't match yet while DNS points elsewhere, use your cPanel server hostname or `localhost` on port `465`/`587` once SSL matches.)*
+4. **Restart Passenger & send a test email** (in cPanel **Terminal**):
+   ```bash
+   touch ~/api.jajarent.com/tmp/restart.txt
+   source ~/virtualenv/api.jajarent.com/3.11/bin/activate
+   cd ~/api.jajarent.com
+   python -m app.deploy_tasks --test-email you@example.com
+   ```
+   Expect: `channel=email_smtp status=sent response=SMTP accepted by ...`
+
+> **cPanel SMTP vs. Resend:** cPanel SMTP is free and works well for low-to-moderate transactional alerts (viewing notices, offers, ops updates) once SPF/DKIM are configured. If you later hit shared-hosting hourly sending limits or want delivery analytics/webhooks, switch `REALESTATE_EMAIL_PROVIDER=resend` and set `REALESTATE_RESEND_API_KEY`.
+
+---
+
+## Background Tasks & cPanel Cron Jobs
+
+### How background tasks work on shared cPanel
+- **During API requests**: `notify_user()` sends emails (`CPanelSmtpEmailProvider` / `ResendEmailProvider`) and FCM push notifications in tracked daemon threads so HTTP responses stay fast. Shared cPanel (LiteSpeed `lswsgi` / Phusion Passenger) does **not** support persistent worker daemons like Celery, RQ, or Dramatiq.
+- **On a schedule (cPanel Cron)**: Because LiteSpeed can recycle a worker process mid-thread and because deadlines pass even when no user hits the API, `backend/app/cron_tasks.py` handles three jobs cleanly with a non-blocking `fcntl.flock` lock:
+  1. **`--expire-inspections`**: Expires overdue viewing bookings (`pending_advertiser` / `awaiting_payment` / `payment_failed`) and sends timeout notifications (waiting for dispatch threads to finish before exiting).
+  2. **`--flush-notifications`**: Recovers and delivers any `NotificationDeliveryLog` rows left stuck in `queued` status for > 60 seconds after a worker recycle.
+  3. **`--cleanup-sessions`**: Deletes expired `UserSession` bearer tokens.
+
+### Setting up the Cron Job in cPanel
+1. Open cPanel → **Advanced → Cron Jobs**.
+2. Under **Add New Cron Job**:
+   - **Common Settings**: *Once Per Five Minutes* (`*/5 * * * *`).
+   - **Command**:
+     ```bash
+     cd /home/jajarent/api.jajarent.com && /home/jajarent/virtualenv/api.jajarent.com/3.11/bin/python -m app.cron_tasks >> /home/jajarent/api.jajarent.com/logs/cron.log 2>&1
+     ```
+3. Click **Add New Cron Job**.
+
+### Testing manually from cPanel Terminal
+```bash
+cd ~/api.jajarent.com
+~/virtualenv/api.jajarent.com/3.11/bin/python -m app.cron_tasks
+tail -n 20 ~/api.jajarent.com/logs/cron.log
+```
+Expect output like:
+`[2026-12-20T21:30:00Z] cron complete: expired_inspections=0 flushed_notifications=0 cleaned_sessions=2`
+
+---
+
 ## Troubleshooting
 
 - **Check cPanel Git deploy log** (when `.cpanel.yml` fails or times out):

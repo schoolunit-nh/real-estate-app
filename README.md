@@ -4,6 +4,10 @@ A modern, architectural Nigerian real estate marketplace and multi-role manageme
 
 serchable reeaste and sharable realeastate
 
+## future implementations
+https://pusher.com/ for websockets??
+add it as a toggle btw that and
+
 ## Highlights
 
 - **Tailwind CSS v4** (`@tailwindcss/vite` + CSS-first `@theme` tokens in `frontend/src/index.css`):

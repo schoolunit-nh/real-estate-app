@@ -28,6 +28,20 @@ class Settings(BaseSettings):
     app_version: str = "2.0.0"
     seed_demo_data: bool = False
 
+    # Transactional Email provider: auto | smtp | resend | none
+    # "auto" prefers SMTP when REALESTATE_SMTP_HOST is set, else Resend when REALESTATE_RESEND_API_KEY is set.
+    email_provider: str = "auto"
+    email_from: Optional[str] = None
+
+    # cPanel / standard SMTP settings
+    smtp_host: Optional[str] = None
+    smtp_port: int = 465
+    smtp_username: Optional[str] = None
+    smtp_password: Optional[str] = None
+    smtp_use_ssl: bool = True
+    smtp_use_tls: bool = False
+    smtp_timeout_seconds: int = 10
+
     # Optional Resend Email API (no SMS)
     resend_api_key: Optional[str] = None
     resend_from_email: str = "notifications@jajarent.com"

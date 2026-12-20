@@ -1,0 +1,39 @@
+Using Cloudflare purely as a WebSocket chat layer for an external app typically costs $0/month on the Free plan while starting out, and $5/month on the Workers Paid plan once you outgrow free limits—usually keeping total monthly spend between $5 and $15 for small-to-mid-sized chat apps.
+Here is how the exact numbers break down for a standalone chat gateway (assuming you use WebSocket Hibernation and store messages in your own external database rather than Cloudflare's):
+
+1. Plan & Base Pricing
+
+
+Component	Free Plan ($0/mo)	Workers Paid Plan ($5/mo base)	Overage Rate (Paid Plan)
+Workers Requests (initial connection + webhook pushes)
+	100,000 / day	10 million / month included	$0.30 / million
+Durable Object Requests (messages & events)
+	100,000 / day	1 million / month included	$0.15 / million
+Durable Object Duration (compute time)
+	13,000 GB-s / day	400,000 GB-s / month included	$12.50 / million GB-s
+Bandwidth / Egress
+	Included	Included	$0 (no per-GB egress fee for Workers/DO WebSockets)
+
+
+2. How Chat Traffic Gets Counted
+
+Because you are using Cloudflare strictly as a relay to your external backend:
+• Idle connections cost $0 in duration: With the WebSocket Hibernation API (ctx.acceptWebSocket()), Cloudflare suspends the Durable Object in memory whenever no one is actively typing or sending a message. A user sitting online in a chat room for 8 hours without sending a message uses virtually zero GB-seconds.
+• Incoming chat messages get a 20:1 discount: Cloudflare counts incoming WebSocket messages at a 20:1 ratio toward Durable Object requests (20 chat messages sent by users = 1 billable request). Outgoing broadcasts to other users in the room are free.
+• Webhook syncs count as 1 request: If your Durable Object makes an async fetch() POST to your external backend to save each message, that outbound call triggers brief compute time (typically a few milliseconds of duration while waiting on your server's response).
+
+3. Realistic Monthly Cost Examples
+
+• Early stage / MVP (e.g., 500 daily active users, 50,000 messages/day):
+	• Fits comfortably inside the Free Plan ($0/month), as 50,000 incoming messages/day equals only ~2,500 billable Durable Object requests/day (well under the 100,000/day cap).
+• Growing app (e.g., 10,000 daily active users, 1 million messages/day = 30M messages/month):
+	• Base plan: $5.00/month
+	• DO Requests: 30M incoming messages ÷ 20 = 1.5M billable requests (1M included + 0.5M overage ≈ $0.08)
+	• Worker Connections & Duration: Assuming ~5ms of wall-clock time per message to broadcast and fire a webhook to your backend, 30M events × 0.005s × 0.128 GB = 19,200 GB-s (well inside the 400,000 GB-s included).
+	• Total estimated bill: ~$5.10/month
+
+Watch-Outs That Can Spike the Bill
+
+• Slow external webhooks: Duration billing runs while your Durable Object waits for fetch() calls to finish. If your external backend takes 500ms to respond to a "save message" webhook instead of 20ms, your GB-second usage jumps 25x.
+• Typing indicators & presence pings: Sending raw "user is typing" events every keystroke multiplies incoming message volume—throttle them client-side (e.g., max once every 3 seconds) to keep request counts low.
+If you share your rough daily active users, expected messages per day, and whether you need typing indicators or online presence, I can run the exact monthly math for your app.

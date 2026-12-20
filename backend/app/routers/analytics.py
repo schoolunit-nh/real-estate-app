@@ -19,6 +19,7 @@ from ..models.property import Property
 from ..models.user import User
 from ..rbac import get_optional_user, require_permission
 from ..security import new_id, utc_now
+from ..services.notifications import get_email_provider, resolve_email_from
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -233,7 +234,8 @@ def get_admin_integrations(
 
     paystack_ready = bool((settings.paystack_secret_key or "").strip())
     mono_ready = bool((settings.mono_secret_key or "").strip())
-    resend_ready = bool((settings.resend_api_key or "").strip())
+    email_provider = get_email_provider(settings)
+    email_sender = resolve_email_from(settings, email_provider.provider_key)
     fcm_ready = bool((settings.firebase_credentials_json or "").strip())
 
     geo_provider = (settings.geocode_provider or "photon").strip().lower()
@@ -317,18 +319,60 @@ def get_admin_integrations(
             "key": "resend",
             "name": "Transactional Email",
             "category": "Messaging & Push",
-            "provider": "Resend" if resend_ready else "Simulated Log Only",
-            "status": "connected" if resend_ready else "fallback",
-            "summary": (
-                "Sending live emails for alerts, viewing notices, and ops updates."
-                if resend_ready
-                else "API key not set — emails are simulated and recorded in NotificationDeliveryLog."
+            "provider": email_provider.display_name,
+            "status": (
+                "connected"
+                if email_provider.is_live
+                else "unconfigured"
+                if email_provider.provider_key == "none"
+                else "fallback"
             ),
-            "details": [
-                {"label": "Sender Address", "value": settings.resend_from_email},
-                {"label": "API Key", "value": "Configured" if resend_ready else "Missing"},
+            "summary": (
+                f"Sending live emails via SMTP ({settings.smtp_host}:{settings.smtp_port})."
+                if email_provider.provider_key == "smtp"
+                else "Sending live emails via Resend for alerts, viewing notices, and ops updates."
+                if email_provider.provider_key == "resend"
+                else "Email delivery disabled (REALESTATE_EMAIL_PROVIDER=none)."
+                if email_provider.provider_key == "none"
+                else "Neither SMTP nor Resend is configured — emails are simulated and recorded in NotificationDeliveryLog."
+            ),
+            "details": (
+                [
+                    {"label": "SMTP Host", "value": (settings.smtp_host or "").strip()},
+                    {"label": "SMTP Port", "value": str(settings.smtp_port)},
+                    {
+                        "label": "Security",
+                        "value": (
+                            "SSL/TLS"
+                            if settings.smtp_use_ssl
+                            else "STARTTLS"
+                            if settings.smtp_use_tls
+                            else "Plain"
+                        ),
+                    },
+                    {"label": "Sender Address", "value": email_sender},
+                ]
+                if email_provider.provider_key == "smtp"
+                else [
+                    {"label": "Sender Address", "value": email_sender},
+                    {
+                        "label": "API Key",
+                        "value": "Configured" if (settings.resend_api_key or "").strip() else "Missing",
+                    },
+                ]
+            ),
+            "env_vars": [
+                "REALESTATE_EMAIL_PROVIDER",
+                "REALESTATE_EMAIL_FROM",
+                "REALESTATE_SMTP_HOST",
+                "REALESTATE_SMTP_PORT",
+                "REALESTATE_SMTP_USERNAME",
+                "REALESTATE_SMTP_PASSWORD",
+                "REALESTATE_SMTP_USE_SSL",
+                "REALESTATE_SMTP_USE_TLS",
+                "REALESTATE_RESEND_API_KEY",
+                "REALESTATE_RESEND_FROM_EMAIL",
             ],
-            "env_vars": ["REALESTATE_RESEND_API_KEY", "REALESTATE_RESEND_FROM_EMAIL"],
         },
         {
             "key": "fcm",
