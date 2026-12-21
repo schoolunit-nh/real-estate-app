@@ -277,6 +277,18 @@ Expect output like:
 
 ---
 
+### Creating the Production Admin Account (One-Time CLI)
+Demo seed accounts are disabled in production (`REALESTATE_SEED_DEMO_DATA=false`). To create your first production admin (or promote/reset an existing user) safely from cPanel Terminal without exposing any public setup page:
+
+```bash
+cd ~/api.jajarent.com
+~/virtualenv/api.jajarent.com/3.11/bin/python -m app.deploy_tasks --create-admin
+```
+
+You will be prompted for the admin's email, full name, optional phone, and a hidden password (at least 8 characters, never saved to shell history).
+
+---
+
 ## Troubleshooting
 
 - **Check cPanel Git deploy log** (when `.cpanel.yml` fails or times out):

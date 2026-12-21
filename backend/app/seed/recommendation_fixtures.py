@@ -40,7 +40,7 @@ def seed_recommendation_fixtures(session: Session, now: datetime) -> Dict[str, i
             id="sh-seed-003",
             user_id="u-customer-6",
             state="Lagos",
-            city="Lagos Island & Eti-Osa",
+            city="Eti-Osa",
             area="Lekki Phase 1",
             listing_type="buy",
             max_price=45_000_000,

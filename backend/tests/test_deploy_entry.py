@@ -92,6 +92,63 @@ class DeployEntryTests(unittest.TestCase):
         cfg.set_main_option("sqlalchemy.url", raw_url.replace("%", "%%"))
         self.assertEqual(cfg.get_main_option("sqlalchemy.url"), raw_url)
 
+    def test_create_or_promote_admin_creates_and_promotes_securely(self) -> None:
+        from app.models.user import User
+        from app.security import verify_password
+
+        tmp_dir = tempfile.TemporaryDirectory()
+        db_path = Path(tmp_dir.name) / "admin_test.db"
+        temp_engine = create_engine(
+            f"sqlite:///{db_path}",
+            connect_args={"check_same_thread": False},
+        )
+        orig_db_engine = app_database.engine
+        orig_tasks_engine = deploy_tasks.engine
+
+        try:
+            app_database.engine = temp_engine
+            deploy_tasks.engine = temp_engine
+            deploy_tasks.init_tables()
+
+            with self.assertRaises(ValueError):
+                deploy_tasks.create_or_promote_admin(
+                    email="bad-email", name="Admin", password="StrongPassword123!"
+                )
+            with self.assertRaises(ValueError):
+                deploy_tasks.create_or_promote_admin(
+                    email="boss@jajarent.com", name="Admin", password="short"
+                )
+
+            action, created = deploy_tasks.create_or_promote_admin(
+                email="Boss@JajaRent.com",
+                name="Super Admin",
+                password="StrongPassword123!",
+                phone="+2348012345678",
+            )
+            self.assertEqual(action, "created")
+            self.assertEqual(created.email, "boss@jajarent.com")
+            self.assertEqual(created.role, "admin")
+            self.assertTrue(verify_password("StrongPassword123!", created.password_hash))
+
+            # Re-running updates/promotes without duplicating the user
+            action2, updated = deploy_tasks.create_or_promote_admin(
+                email="boss@jajarent.com",
+                name="Updated Admin",
+                password="NewStrongPassword456!",
+            )
+            self.assertEqual(action2, "updated")
+            self.assertEqual(updated.id, created.id)
+            self.assertTrue(verify_password("NewStrongPassword456!", updated.password_hash))
+
+            with Session(temp_engine) as session:
+                all_users = session.exec(select(User)).all()
+                self.assertEqual(len(all_users), 1)
+        finally:
+            app_database.engine = orig_db_engine
+            deploy_tasks.engine = orig_tasks_engine
+            temp_engine.dispose()
+            tmp_dir.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,11 @@ from typing import List
 
 from .property_builder import PropertySpec
 
-_ISLAND = "Lagos Island & Eti-Osa"
+_ETI_OSA = "Eti-Osa"
 _MAINLAND = "Lagos Mainland"
+_SURULERE = "Surulere"
+_KOSOFE = "Kosofe"
+_IKEJA = "Ikeja"
 
 
 def _lagos(
@@ -24,7 +27,7 @@ def _lagos(
     status: str = "published",
     is_featured: bool = False,
     floors: int = 1,
-    city: str = _ISLAND,
+    city: str = _ETI_OSA,
 ) -> PropertySpec:
     return PropertySpec(
         state="Lagos",
@@ -118,47 +121,47 @@ LAGOS_SPECS: List[PropertySpec] = [
     _lagos("Yaba", "Herbert Macaulay 2-Bed Flat", "rent", "apartment", 1_750_000, "yearly", 2, 2, 95, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
     _lagos("Yaba", "Onike Tech Co-Working Suite", "commercial", "commercial_space", 2_800_000, "yearly", 0, 2, 82, "semi_furnished", "deed_of_assignment", True, "u-agent-6", "u-landlord-4", city=_MAINLAND),
     _lagos("Yaba", "Abule-Oja 3-Bed Urban Apartment", "rent", "apartment", 3_400_000, "yearly", 3, 3, 140, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Yaba", "Ebute-Metta 2-Bed Starter Home", "buy", "apartment", 21_500_000, "one_time", 2, 2, 110, "unfurnished", "governors_consent", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
+    _lagos("Ebute Metta", "Ebute-Metta 2-Bed Starter Home", "buy", "apartment", 21_500_000, "one_time", 2, 2, 110, "unfurnished", "governors_consent", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
 
-    # --- Surulere (6, Mainland) ---
-    _lagos("Surulere", "Shitta Roundabout Studio Flat", "rent", "studio", 500_000, "yearly", 1, 1, 36, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Surulere", "Bode Thomas 1-Bed Mini Flat", "rent", "apartment", 1_200_000, "yearly", 1, 1, 58, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Surulere", "Adeniran Ogunsanya 2-Bed Flat", "rent", "apartment", 2_400_000, "yearly", 2, 2, 108, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Surulere", "Aguda 3-Bed Family Flat", "rent", "apartment", 3_500_000, "yearly", 3, 3, 145, "semi_furnished", "governors_consent", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Surulere", "Bode Thomas High-Street Showroom", "commercial", "commercial_space", 7_200_000, "yearly", 0, 2, 115, "unfurnished", "c_of_o", True, "u-agent-6", "u-landlord-4", city=_MAINLAND),
-    _lagos("Surulere", "Iponri Renovated 3-Bed Flat", "buy", "apartment", 28_000_000, "one_time", 3, 3, 150, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
+    # --- Surulere (6) ---
+    _lagos("Surulere", "Shitta Roundabout Studio Flat", "rent", "studio", 500_000, "yearly", 1, 1, 36, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_SURULERE),
+    _lagos("Surulere", "Bode Thomas 1-Bed Mini Flat", "rent", "apartment", 1_200_000, "yearly", 1, 1, 58, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_SURULERE),
+    _lagos("Surulere", "Adeniran Ogunsanya 2-Bed Flat", "rent", "apartment", 2_400_000, "yearly", 2, 2, 108, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_SURULERE),
+    _lagos("Surulere", "Aguda 3-Bed Family Flat", "rent", "apartment", 3_500_000, "yearly", 3, 3, 145, "semi_furnished", "governors_consent", True, "u-agent-3", "u-landlord-4", city=_SURULERE),
+    _lagos("Surulere", "Bode Thomas High-Street Showroom", "commercial", "commercial_space", 7_200_000, "yearly", 0, 2, 115, "unfurnished", "c_of_o", True, "u-agent-6", "u-landlord-4", city=_SURULERE),
+    _lagos("Surulere", "Iponri Renovated 3-Bed Flat", "buy", "apartment", 28_000_000, "one_time", 3, 3, 150, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_SURULERE),
 
-    # --- Gbagada (6, Mainland) ---
-    _lagos("Gbagada", "Ifako Gbagada Compact Studio", "rent", "studio", 650_000, "yearly", 1, 1, 38, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Gbagada", "Medina Estate 1-Bed Flat", "rent", "apartment", 1_450_000, "yearly", 1, 1, 60, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Gbagada", "Gbagada Phase 2 2-Bed Apartment", "rent", "apartment", 2_900_000, "yearly", 2, 2, 112, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Gbagada", "Soluyi 3-Bed Contemporary Flat", "rent", "apartment", 4_500_000, "yearly", 3, 3, 150, "semi_furnished", "governors_consent", True, "u-agent-1", "u-landlord-4", city=_MAINLAND),
-    _lagos("Gbagada", "Millennium Estate 3-Bed Terrace", "buy", "terrace", 39_500_000, "one_time", 3, 3, 195, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND, floors=2),
-    _lagos("Gbagada", "Gbagada Expressway Office Bay", "commercial", "commercial_space", 5_400_000, "yearly", 0, 2, 96, "unfurnished", "governors_consent", True, "u-agent-6", "u-landlord-4", city=_MAINLAND),
+    # --- Gbagada (6, Kosofe) ---
+    _lagos("Gbagada", "Ifako Gbagada Compact Studio", "rent", "studio", 650_000, "yearly", 1, 1, 38, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Gbagada", "Medina Estate 1-Bed Flat", "rent", "apartment", 1_450_000, "yearly", 1, 1, 60, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Gbagada", "Gbagada Phase 2 2-Bed Apartment", "rent", "apartment", 2_900_000, "yearly", 2, 2, 112, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Gbagada", "Soluyi 3-Bed Contemporary Flat", "rent", "apartment", 4_500_000, "yearly", 3, 3, 150, "semi_furnished", "governors_consent", True, "u-agent-1", "u-landlord-4", city=_KOSOFE),
+    _lagos("Gbagada", "Millennium Estate 3-Bed Terrace", "buy", "terrace", 39_500_000, "one_time", 3, 3, 195, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_KOSOFE, floors=2),
+    _lagos("Gbagada", "Gbagada Expressway Office Bay", "commercial", "commercial_space", 5_400_000, "yearly", 0, 2, 96, "unfurnished", "governors_consent", True, "u-agent-6", "u-landlord-4", city=_KOSOFE),
 
-    # --- Ikeja GRA (5, Mainland) ---
-    _lagos("Ikeja GRA", "Joel Ogunnaike 1-Bed Shortlet", "shortlet", "apartment", 320_000, "monthly", 1, 1, 58, "furnished", "c_of_o", True, "u-agent-1", "u-landlord-1", city=_MAINLAND),
-    _lagos("Ikeja GRA", "Isaac John 2-Bed Garden Flat", "rent", "apartment", 6_500_000, "yearly", 2, 2, 130, "semi_furnished", "c_of_o", True, "u-agent-1", "u-landlord-1", city=_MAINLAND),
-    _lagos("Ikeja GRA", "Sobo Arobiodu 3-Bed Terrace", "rent", "terrace", 11_500_000, "yearly", 3, 3, 210, "unfurnished", "c_of_o", True, "u-agent-1", "u-landlord-1", city=_MAINLAND, floors=2),
-    _lagos("Ikeja GRA", "Oduduwa Crescent Clinic Suite", "commercial", "commercial_space", 14_500_000, "yearly", 0, 3, 180, "semi_furnished", "c_of_o", True, "u-agent-3", "u-landlord-1", city=_MAINLAND),
-    _lagos("Ikeja GRA", "Oba Dosunmu 3-Bed Corner Duplex", "buy", "duplex", 49_500_000, "one_time", 3, 4, 245, "semi_furnished", "c_of_o", False, "u-agent-1", "u-landlord-1", city=_MAINLAND, floors=2, status="pending_review"),
+    # --- Ikeja GRA (5, Ikeja) ---
+    _lagos("Ikeja GRA", "Joel Ogunnaike 1-Bed Shortlet", "shortlet", "apartment", 320_000, "monthly", 1, 1, 58, "furnished", "c_of_o", True, "u-agent-1", "u-landlord-1", city=_IKEJA),
+    _lagos("Ikeja GRA", "Isaac John 2-Bed Garden Flat", "rent", "apartment", 6_500_000, "yearly", 2, 2, 130, "semi_furnished", "c_of_o", True, "u-agent-1", "u-landlord-1", city=_IKEJA),
+    _lagos("Ikeja GRA", "Sobo Arobiodu 3-Bed Terrace", "rent", "terrace", 11_500_000, "yearly", 3, 3, 210, "unfurnished", "c_of_o", True, "u-agent-1", "u-landlord-1", city=_IKEJA, floors=2),
+    _lagos("Ikeja GRA", "Oduduwa Crescent Clinic Suite", "commercial", "commercial_space", 14_500_000, "yearly", 0, 3, 180, "semi_furnished", "c_of_o", True, "u-agent-3", "u-landlord-1", city=_IKEJA),
+    _lagos("Ikeja GRA", "Oba Dosunmu 3-Bed Corner Duplex", "buy", "duplex", 49_500_000, "one_time", 3, 4, 245, "semi_furnished", "c_of_o", False, "u-agent-1", "u-landlord-1", city=_IKEJA, floors=2, status="pending_review"),
 
-    # --- Maryland (4, Mainland) ---
-    _lagos("Maryland", "Mende 1-Bed Modern Mini Flat", "rent", "apartment", 1_100_000, "yearly", 1, 1, 55, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Maryland", "Shonibare Estate 2-Bed Flat", "rent", "apartment", 4_200_000, "yearly", 2, 2, 120, "semi_furnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Maryland", "Anthony-Maryland 3-Bed Apartment", "buy", "apartment", 27_500_000, "one_time", 3, 3, 155, "unfurnished", "governors_consent", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Maryland", "Mobolaji Bank Anthony Retail Unit", "commercial", "commercial_space", 9_000_000, "yearly", 0, 2, 130, "unfurnished", "c_of_o", True, "u-agent-6", "u-landlord-4", city=_MAINLAND),
+    # --- Maryland (4, Ikeja) ---
+    _lagos("Maryland", "Mende 1-Bed Modern Mini Flat", "rent", "apartment", 1_100_000, "yearly", 1, 1, 55, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_IKEJA),
+    _lagos("Maryland", "Shonibare Estate 2-Bed Flat", "rent", "apartment", 4_200_000, "yearly", 2, 2, 120, "semi_furnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_IKEJA),
+    _lagos("Maryland", "Anthony-Maryland 3-Bed Apartment", "buy", "apartment", 27_500_000, "one_time", 3, 3, 155, "unfurnished", "governors_consent", True, "u-agent-3", "u-landlord-4", city=_IKEJA),
+    _lagos("Maryland", "Mobolaji Bank Anthony Retail Unit", "commercial", "commercial_space", 9_000_000, "yearly", 0, 2, 130, "unfurnished", "c_of_o", True, "u-agent-6", "u-landlord-4", city=_IKEJA),
 
-    # --- Magodo Phase 2 (5, Mainland) ---
-    _lagos("Magodo Phase 2", "Shangisha 1-Bed Gatehouse Flat", "rent", "apartment", 1_300_000, "yearly", 1, 1, 58, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Magodo Phase 2", "CMD Road 2-Bed Estate Flat", "rent", "apartment", 2_700_000, "yearly", 2, 2, 114, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Magodo Phase 2", "Magodo Brooks 3-Bed Bungalow", "buy", "detached_house", 37_000_000, "one_time", 3, 3, 250, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Magodo Phase 2", "Magodo 450m² Dry Residential Plot", "land", "land_plot", 32_500_000, "one_time", 0, 0, 450, "unfurnished", "c_of_o", True, "u-agent-1", "u-landlord-4", city=_MAINLAND),
-    _lagos("Magodo Phase 2", "Bashiru Shittu 4-Bed Terrace", "buy", "terrace", 50_000_000, "one_time", 4, 4, 240, "semi_furnished", "c_of_o", True, "u-agent-1", "u-landlord-4", city=_MAINLAND, floors=2),
+    # --- Magodo Phase 2 (5, Kosofe) ---
+    _lagos("Magodo Phase 2", "Shangisha 1-Bed Gatehouse Flat", "rent", "apartment", 1_300_000, "yearly", 1, 1, 58, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Magodo Phase 2", "CMD Road 2-Bed Estate Flat", "rent", "apartment", 2_700_000, "yearly", 2, 2, 114, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Magodo Phase 2", "Magodo Brooks 3-Bed Bungalow", "buy", "detached_house", 37_000_000, "one_time", 3, 3, 250, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Magodo Phase 2", "Magodo 450m² Dry Residential Plot", "land", "land_plot", 32_500_000, "one_time", 0, 0, 450, "unfurnished", "c_of_o", True, "u-agent-1", "u-landlord-4", city=_KOSOFE),
+    _lagos("Magodo Phase 2", "Bashiru Shittu 4-Bed Terrace", "buy", "terrace", 50_000_000, "one_time", 4, 4, 240, "semi_furnished", "c_of_o", True, "u-agent-1", "u-landlord-4", city=_KOSOFE, floors=2),
 
-    # --- Ogudu (4, Mainland) ---
-    _lagos("Ogudu", "Ojota-Ogudu Self-Contain Studio", "rent", "studio", 600_000, "yearly", 1, 1, 35, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Ogudu", "Ogudu GRA 2-Bed Quiet Flat", "rent", "apartment", 2_500_000, "yearly", 2, 2, 110, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_MAINLAND),
-    _lagos("Ogudu", "Ogudu Ori-Oke 3-Bed Flat", "buy", "apartment", 23_000_000, "one_time", 3, 3, 148, "unfurnished", "governors_consent", True, "u-agent-6", "u-landlord-4", city=_MAINLAND),
-    _lagos("Ogudu", "Ogudu GRA 3-Bed Semi-Detached", "buy", "duplex", 45_000_000, "one_time", 3, 4, 225, "unfurnished", "c_of_o", False, "u-agent-3", "u-landlord-4", city=_MAINLAND, floors=2, status="draft"),
+    # --- Ogudu (4, Kosofe) ---
+    _lagos("Ogudu", "Ojota-Ogudu Self-Contain Studio", "rent", "studio", 600_000, "yearly", 1, 1, 35, "unfurnished", "deed_of_assignment", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Ogudu", "Ogudu GRA 2-Bed Quiet Flat", "rent", "apartment", 2_500_000, "yearly", 2, 2, 110, "unfurnished", "c_of_o", True, "u-agent-3", "u-landlord-4", city=_KOSOFE),
+    _lagos("Ogudu", "Ogudu Ori-Oke 3-Bed Flat", "buy", "apartment", 23_000_000, "one_time", 3, 3, 148, "unfurnished", "governors_consent", True, "u-agent-6", "u-landlord-4", city=_KOSOFE),
+    _lagos("Ogudu", "Ogudu GRA 3-Bed Semi-Detached", "buy", "duplex", 45_000_000, "one_time", 3, 4, 225, "unfurnished", "c_of_o", False, "u-agent-3", "u-landlord-4", city=_KOSOFE, floors=2, status="draft"),
 ]
